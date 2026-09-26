@@ -1,0 +1,821 @@
+openapi: 3.1.0
+info:
+  # Do not change the title, if the title changes, the import paths will be broken
+  title: Api
+  version: 0.1.0
+  description: Captain wallets, commissions, and WhatsApp group inventory management
+servers:
+  - url: /api
+    description: Base API path
+tags:
+  - name: health
+    description: Health operations
+  - name: auth
+    description: Captain and accountant authentication
+  - name: admin
+    description: Admin control room operations
+  - name: accountant
+    description: Accountant wallet operations
+  - name: captain
+    description: Captain self-service operations
+security:
+  - adminKey: []
+paths:
+  /healthz:
+    get:
+      operationId: healthCheck
+      tags: [health]
+      summary: Health check
+      description: Returns server health status
+      responses:
+        "200":
+          description: Healthy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthStatus"
+  /signup:
+    post:
+      operationId: submitSignup
+      tags: [auth]
+      security: []
+      summary: Submit a captain signup request
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SignupInput"
+      responses:
+        "201":
+          description: Signup request submitted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /captain/login:
+    post:
+      operationId: captainLogin
+      tags: [auth]
+      security: []
+      summary: Log in as a captain
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginInput"
+      responses:
+        "200":
+          description: Captain session
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LoginResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /accountant/login:
+    post:
+      operationId: accountantLogin
+      tags: [auth]
+      security: []
+      summary: Log in as an accountant
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginInput"
+      responses:
+        "200":
+          description: Accountant session
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LoginResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /captain/me:
+    get:
+      operationId: getCaptainMe
+      tags: [captain]
+      security:
+        - sessionToken: []
+      summary: Get the signed-in captain profile
+      responses:
+        "200":
+          description: Captain profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CaptainProfile"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /accountant/me:
+    get:
+      operationId: getAccountantMe
+      tags: [accountant]
+      security:
+        - sessionToken: []
+      summary: Get the signed-in accountant dashboard
+      responses:
+        "200":
+          description: Accountant dashboard
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountantProfile"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /admin/accounts:
+    get:
+      operationId: getAdminAccounts
+      tags: [admin]
+      summary: List accountants, captains, and links
+      responses:
+        "200":
+          description: Admin account overview
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminAccountsResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /admin/ledger:
+    get:
+      operationId: getAdminLedger
+      tags: [admin]
+      summary: List recent wallet operations
+      responses:
+        "200":
+          description: Recent ledger entries
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/LedgerEntry"
+  /admin/inventory:
+    get:
+      operationId: getAdminInventory
+      tags: [admin]
+      summary: List group requests and their commission confirmations
+      responses:
+        "200":
+          description: Group inventory history
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminInventoryResponse"
+  /admin/settings:
+    get:
+      operationId: getAdminSettings
+      tags: [admin]
+      summary: Read group and commission settings
+      responses:
+        "200":
+          description: Settings
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Settings"
+    post:
+      operationId: updateAdminSettings
+      tags: [admin]
+      summary: Update group and commission settings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SettingsInput"
+      responses:
+        "200":
+          description: Updated settings
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Settings"
+  /admin/accountants:
+    post:
+      operationId: createAccountant
+      tags: [admin]
+      summary: Create an accountant wallet
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AccountInput"
+      responses:
+        "201":
+          description: Created accountant
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Accountant"
+  /admin/captains:
+    post:
+      operationId: createCaptain
+      tags: [admin]
+      summary: Create a captain wallet
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AccountInput"
+      responses:
+        "201":
+          description: Created captain
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Captain"
+  /admin/topup:
+    post:
+      operationId: topUpAccount
+      tags: [admin]
+      summary: Add credit to an account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MoneyInput"
+      responses:
+        "200":
+          description: New balance
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BalanceResponse"
+  /admin/withdraw:
+    post:
+      operationId: withdrawAccount
+      tags: [admin]
+      summary: Withdraw credit from an account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MoneyInput"
+      responses:
+        "200":
+          description: New balance
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BalanceResponse"
+  /admin/group-wallet/topup:
+    post:
+      operationId: topUpGroupWallet
+      tags: [admin]
+      summary: Add credit to the group wallet
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GroupWalletTopUpInput"
+      responses:
+        "200":
+          description: Updated group wallet balance
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BalanceResponse"
+  /admin/bot/status:
+    get:
+      operationId: getBotStatus
+      tags: [admin]
+      summary: Check the GREEN-API instance status
+      responses:
+        "200":
+          description: Bot connection status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BotStatus"
+        "502":
+          description: GREEN-API request failed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /admin/delete-account:
+    post:
+      operationId: deleteAccount
+      tags: [admin]
+      summary: Delete an account by phone
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PhoneInput"
+      responses:
+        "200":
+          description: Account deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+  /admin/remove-from-group:
+    post:
+      operationId: removeCaptainFromGroup
+      tags: [admin]
+      summary: Mark a captain as removed from the group
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PhoneInput"
+      responses:
+        "200":
+          description: Removal recorded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+  /admin/add-to-group:
+    post:
+      operationId: addCaptainToGroup
+      tags: [admin]
+      summary: Reactivate a captain in the group
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PhoneInput"
+      responses:
+        "200":
+          description: Addition recorded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+  /admin/signup-requests:
+    get:
+      operationId: getSignupRequests
+      tags: [admin]
+      summary: List pending captain signup requests
+      responses:
+        "200":
+          description: Pending signup requests
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SignupRequest"
+  /admin/signup-requests/{id}/approve:
+    post:
+      operationId: approveSignupRequest
+      tags: [admin]
+      summary: Approve a captain signup request
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "201":
+          description: Created captain
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Captain"
+  /admin/signup-requests/{id}/reject:
+    post:
+      operationId: rejectSignupRequest
+      tags: [admin]
+      summary: Reject a captain signup request
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: Request rejected
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+  /accountant/send-balance:
+    post:
+      operationId: sendAccountantBalance
+      tags: [accountant]
+      security:
+        - sessionToken: []
+      summary: Transfer accountant credit to another account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MoneyInput"
+      responses:
+        "200":
+          description: Updated accountant balance
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BalanceResponse"
+  /accountant/entry:
+    post:
+      operationId: createCommissionEntry
+      tags: [accountant]
+      security:
+        - sessionToken: []
+      summary: Record a commission from a consumer to a producer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EntryInput"
+      responses:
+        "200":
+          description: Recorded commission
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EntryResponse"
+  /accountant/remove-from-group:
+    post:
+      operationId: accountantRemoveFromGroup
+      tags: [accountant]
+      security:
+        - sessionToken: []
+      summary: Mark an account as removed from the group
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PhoneInput"
+      responses:
+        "200":
+          description: Removal recorded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+components:
+  securitySchemes:
+    adminKey:
+      type: apiKey
+      in: header
+      name: x-admin-key
+    sessionToken:
+      type: apiKey
+      in: header
+      name: x-token
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+  responses:
+    BadRequest:
+      description: Invalid request
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Unauthorized:
+      description: Not authenticated
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Conflict:
+      description: Conflicting record
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+  schemas:
+    HealthStatus:
+      type: object
+      properties:
+        status:
+          type: string
+      required:
+        - status
+    Error:
+      type: object
+      properties:
+        error:
+          type: string
+      required: [error]
+    MessageResponse:
+      type: object
+      properties:
+        ok:
+          type: boolean
+        message:
+          type: string
+      required: [ok]
+    LoginInput:
+      type: object
+      properties:
+        phone:
+          type: string
+          minLength: 1
+        password:
+          type: string
+          minLength: 1
+      required: [phone, password]
+    SignupInput:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+        phone:
+          type: string
+          minLength: 1
+        email:
+          type: string
+        password:
+          type: string
+          minLength: 1
+      required: [name, phone, password]
+    Stats:
+      type: object
+      properties:
+        passengers: { type: number }
+        orders: { type: number }
+        totalCommission: { type: number }
+      required: [passengers, orders, totalCommission]
+    AccountFields:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+        phone:
+          type: string
+          minLength: 1
+        email:
+          type: string
+      required: [name, phone]
+    AccountInput:
+      allOf:
+        - $ref: "#/components/schemas/AccountFields"
+        - type: object
+          properties:
+            password:
+              type: string
+              minLength: 1
+          required: [password]
+    Captain:
+      allOf:
+        - $ref: "#/components/schemas/AccountFields"
+        - type: object
+          properties:
+            id:
+              type: string
+            pin:
+              type: string
+            balance:
+              type: number
+            removedFromGroup:
+              type: boolean
+            stats:
+              $ref: "#/components/schemas/Stats"
+      required: [id, pin, balance, removedFromGroup, stats]
+    Accountant:
+      allOf:
+        - $ref: "#/components/schemas/AccountFields"
+        - type: object
+          properties:
+            id:
+              type: string
+            pin:
+              type: string
+            balance:
+              type: number
+            removedFromGroup:
+              type: boolean
+      required: [id, pin, balance, removedFromGroup]
+    ProfileAccount:
+      type: object
+      properties:
+        name:
+          type: string
+        phone:
+          type: string
+        email:
+          type: string
+        pin:
+          type: string
+        balance:
+          type: number
+        removedFromGroup:
+          type: boolean
+      required: [name, phone, email, pin, balance, removedFromGroup]
+    CaptainProfile:
+      allOf:
+        - $ref: "#/components/schemas/ProfileAccount"
+        - type: object
+          properties:
+            stats:
+              $ref: "#/components/schemas/Stats"
+            ledger:
+              type: array
+              items:
+                $ref: "#/components/schemas/LedgerEntry"
+      required: [stats, ledger]
+    AccountantProfile:
+      allOf:
+        - $ref: "#/components/schemas/ProfileAccount"
+        - type: object
+          properties:
+            captains:
+              type: array
+              items:
+                $ref: "#/components/schemas/CaptainSummary"
+            totals:
+              type: object
+              properties:
+                passengers: { type: number }
+                orders: { type: number }
+              required: [passengers, orders]
+      required: [captains, totals]
+    CaptainSummary:
+      type: object
+      properties:
+        name: { type: string }
+        phone: { type: string }
+        balance: { type: number }
+        stats:
+          $ref: "#/components/schemas/Stats"
+      required: [name, phone, balance, stats]
+    LoginResponse:
+      type: object
+      properties:
+        token: { type: string }
+        name: { type: string }
+        role: { type: string }
+        balance: { type: number }
+      required: [token, name, role, balance]
+    LedgerEntry:
+      type: object
+      properties:
+        id: { type: string }
+        type: { type: string }
+        phone: { type: string }
+        amount: { type: number }
+        note: { type: string }
+        linkedPhone: { type: string }
+        createdAt: { type: string }
+        category:
+          type: string
+          enum: [passengers, orders]
+        quantity: { type: number }
+        price: { type: number }
+      required: [id, type, phone, amount, note, linkedPhone, createdAt]
+    AdminAccountsResponse:
+      type: object
+      properties:
+        accountants:
+          type: array
+          items: { $ref: "#/components/schemas/Accountant" }
+        captains:
+          type: array
+          items: { $ref: "#/components/schemas/Captain" }
+        totals:
+          type: object
+          properties:
+            passengers: { type: number }
+            orders: { type: number }
+          required: [passengers, orders]
+        commissions:
+          type: object
+          properties:
+            consumption: { type: number }
+            production: { type: number }
+          required: [consumption, production]
+      required: [accountants, captains, totals, commissions]
+    Settings:
+      type: object
+      properties:
+        groupId: { type: string }
+        groupLink: { type: string }
+        whatsappNumber: { type: string }
+        passengerCommission: { type: number }
+        orderCommission: { type: number }
+        groupFloorFee: { type: number }
+        groupWalletBalance: { type: number }
+        lastGroupFloorChargeWeek: { type: string }
+      required: [groupId, groupLink, whatsappNumber, passengerCommission, orderCommission, groupFloorFee, groupWalletBalance, lastGroupFloorChargeWeek]
+    SettingsInput:
+      type: object
+      properties:
+        groupId: { type: string }
+        groupLink: { type: string }
+        whatsappNumber: { type: string }
+        passengerCommission: { type: number }
+        orderCommission: { type: number }
+        groupFloorFee: { type: number, minimum: 0 }
+    MoneyInput:
+      type: object
+      properties:
+        phone: { type: string, minLength: 1 }
+        amount: { type: number, exclusiveMinimum: 0 }
+      required: [phone, amount]
+    PhoneInput:
+      type: object
+      properties:
+        phone: { type: string, minLength: 1 }
+      required: [phone]
+    GroupWalletTopUpInput:
+      type: object
+      properties:
+        amount: { type: number, exclusiveMinimum: 0 }
+      required: [amount]
+    BotStatus:
+      type: object
+      properties:
+        configured: { type: boolean }
+        connected: { type: boolean }
+        status: { type: string }
+      required: [configured, connected, status]
+    InventoryRequest:
+      type: object
+      properties:
+        messageId: { type: string }
+        producerPhone: { type: string }
+        category:
+          type: string
+          enum: [passengers, orders]
+        price: { type: number }
+        commission: { type: number }
+        createdAt: { type: string }
+      required: [messageId, producerPhone, category, price, commission, createdAt]
+    InventoryConfirmation:
+      type: object
+      properties:
+        messageId: { type: string }
+        requestMessageId: { type: string }
+        consumerPhone: { type: string }
+        producerPhone: { type: string }
+        category:
+          type: string
+          enum: [passengers, orders]
+        price: { type: number }
+        commission: { type: number }
+        status:
+          type: string
+          enum: [pending, settling, settled, rejecting, rejected]
+        createdAt: { type: string }
+      required: [messageId, requestMessageId, consumerPhone, producerPhone, category, price, commission, status, createdAt]
+    AdminInventoryResponse:
+      type: object
+      properties:
+        requests:
+          type: array
+          items: { $ref: "#/components/schemas/InventoryRequest" }
+        confirmations:
+          type: array
+          items: { $ref: "#/components/schemas/InventoryConfirmation" }
+      required: [requests, confirmations]
+    EntryInput:
+      type: object
+      properties:
+        consumerPhone: { type: string, minLength: 1 }
+        producerPhone: { type: string, minLength: 1 }
+        category:
+          type: string
+          enum: [passengers, orders]
+        price: { type: number, exclusiveMinimum: 0 }
+      required: [consumerPhone, producerPhone, category, price]
+    EntryResponse:
+      type: object
+      properties:
+        ok: { type: boolean }
+        amount: { type: number }
+        price: { type: number }
+        category: { type: string }
+      required: [ok, amount, price, category]
+    BalanceResponse:
+      type: object
+      properties:
+        balance: { type: number }
+      required: [balance]
+    SignupRequest:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        phone: { type: string }
+        email: { type: string }
+        createdAt: { type: string }
+      required: [id, name, phone, email, createdAt]

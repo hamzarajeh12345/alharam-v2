@@ -1,0 +1,96 @@
+import { type ReactNode } from 'react';
+import type { Accountant, Captain, LedgerEntry, Settings, SignupRequest } from '@workspace/api-client-react';
+import {
+  Activity, ArrowDownLeft, ArrowUpRight, BarChart3, Check, ChevronLeft, CircleDollarSign,
+  ClipboardList, Link2, Plus, Trash2, Users, X, XCircle,
+} from 'lucide-react';
+
+export const money = (value = 0) =>
+  `${new Intl.NumberFormat('ar-JO', { maximumFractionDigits: 2 }).format(value)} د.أ`;
+export const date = (value?: string) =>
+  value ? new Intl.DateTimeFormat('ar-JO', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Amman' }).format(new Date(value)) : '—';
+const initials = (name = '') =>
+  name.split(' ').slice(0, 2).map((part) => part[0]).join('').toUpperCase() || 'ش';
+
+export function Button({
+  children, variant = 'primary', className = '', ...props
+}: React.ButtonHTMLAttributes<HTMLButtonElement> & {
+  variant?: 'primary' | 'soft' | 'ghost' | 'danger';
+}) {
+  const styles = {
+    primary: 'bg-primary text-primary-foreground hover:brightness-110',
+    soft: 'bg-secondary text-secondary-foreground hover:bg-secondary/75',
+    ghost: 'bg-transparent text-muted-foreground hover:bg-muted hover:text-foreground',
+    danger: 'bg-destructive/10 text-destructive hover:bg-destructive/20',
+  };
+  return <button className={`btn-shahm inline-flex min-h-10 items-center justify-center gap-2 rounded-xl px-4 text-sm font-bold disabled:cursor-not-allowed disabled:opacity-50 ${styles[variant]} ${className}`} {...props}>{children}</button>;
+}
+
+export function Field({ label, ...props }: React.InputHTMLAttributes<HTMLInputElement> & { label: string }) {
+  return <label className="grid gap-1.5 text-sm font-semibold text-foreground"><span>{label}</span><input className="h-11 rounded-xl border bg-background px-3 text-sm outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/15" {...props} /></label>;
+}
+
+export function SelectField({ label, children, ...props }: React.SelectHTMLAttributes<HTMLSelectElement> & { label: string; children: ReactNode }) {
+  return <label className="grid gap-1.5 text-sm font-semibold"><span>{label}</span><select className="h-11 rounded-xl border bg-background px-3 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/15" {...props}>{children}</select></label>;
+}
+
+export function Panel({ children, className = '' }: { children: ReactNode; className?: string }) {
+  return <section className={`rounded-2xl border bg-card p-5 shadow-[var(--shadow-card)] ${className}`}>{children}</section>;
+}
+
+export function SectionTitle({ eyebrow, title, action }: { eyebrow?: string; title: string; action?: ReactNode }) {
+  return <div className="mb-5 flex items-end justify-between gap-4"><div>{eyebrow && <p className="mb-1 text-xs font-bold tracking-[.18em] text-primary">{eyebrow}</p>}<h2 className="text-xl font-extrabold tracking-tight">{title}</h2></div>{action}</div>;
+}
+
+export function Feedback({ text, error = false }: { text?: string; error?: boolean }) {
+  if (!text) return null;
+  return <div data-testid="status-feedback" className={`mt-3 flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold ${error ? 'bg-destructive/10 text-destructive' : 'bg-primary/10 text-primary'}`}>{error ? <XCircle size={16} /> : <Check size={16} />}{text}</div>;
+}
+
+export function Empty({ text }: { text: string }) {
+  return <div className="rounded-2xl border border-dashed p-8 text-center text-sm text-muted-foreground"><ClipboardList className="mx-auto mb-2 text-muted-foreground/60" size={24} />{text}</div>;
+}
+
+export function Loading({ lines = 3 }: { lines?: number }) {
+  return <div className="space-y-3" aria-label="جاري التحميل">{Array.from({ length: lines }).map((_, i) => <div key={i} className="h-12 animate-pulse rounded-xl bg-muted" />)}</div>;
+}
+
+export function Avatar({ name }: { name: string }) {
+  return <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-sm font-extrabold text-primary">{initials(name)}</div>;
+}
+
+export function Metric({ label, value, icon: Icon, tone = 'primary' }: { label: string; value: ReactNode; icon: typeof Activity; tone?: 'primary' | 'accent' | 'blue' }) {
+  const color = tone === 'accent' ? 'bg-accent/15 text-accent-foreground' : tone === 'blue' ? 'bg-secondary text-primary' : 'bg-primary/10 text-primary';
+  return <div className="rounded-2xl border bg-card p-5 shadow-[var(--shadow-card)]"><div className="flex items-start justify-between gap-3"><div><p className="text-sm font-bold text-muted-foreground">{label}</p><p className="mt-2 text-2xl font-extrabold tracking-tight">{value}</p></div><span className={`grid h-10 w-10 place-items-center rounded-xl ${color}`}><Icon size={19} /></span></div></div>;
+}
+
+export function QuickAction({ icon: Icon, title, detail, href }: { icon: typeof Users; title: string; detail: string; href: string }) {
+  return <a href={href} className="flex items-center gap-3 rounded-xl border p-3 transition hover:-translate-y-0.5 hover:border-primary/30 hover:bg-primary/5"><span className="grid h-10 w-10 place-items-center rounded-xl bg-secondary text-primary"><Icon size={18} /></span><span className="flex-1"><b className="block text-sm">{title}</b><small className="text-xs text-muted-foreground">{detail}</small></span><ChevronLeft size={16} className="text-muted-foreground" /></a>;
+}
+
+export function LedgerRows({ entries }: { entries: LedgerEntry[] }) {
+  return <div className="divide-y">{entries.map((entry) => <div key={entry.id} data-testid={`row-ledger-${entry.id}`} className="flex items-center gap-3 py-3"><span className={`grid h-9 w-9 place-items-center rounded-xl ${entry.amount >= 0 ? 'bg-primary/10 text-primary' : 'bg-destructive/10 text-destructive'}`}>{entry.amount >= 0 ? <ArrowUpRight size={16} /> : <ArrowDownLeft size={16} />}</span><div className="min-w-0 flex-1"><p className="truncate text-sm font-bold">{entry.note || entry.type}</p><p className="font-mono text-[11px] text-muted-foreground">{entry.phone === 'group' ? 'محفظة الجروب' : entry.phone} · {date(entry.createdAt)}</p></div><span className={`font-mono text-sm font-bold ${entry.amount >= 0 ? 'text-primary' : 'text-destructive'}`}>{entry.amount >= 0 ? '+' : ''}{money(entry.amount)}</span></div>)}</div>;
+}
+
+export function CaptainTable({ captains, onRemove, onAdd, onDelete }: { captains: Captain[]; onRemove: (phone: string) => void; onAdd: (phone: string) => void; onDelete: (phone: string) => void }) {
+  if (!captains.length) return <Empty text="لا يوجد كباتن في المجموعة" />;
+  return <div className="space-y-2">{captains.map((c) => <div key={c.id} className="flex flex-wrap items-center gap-3 rounded-xl border p-3"><Avatar name={c.name} /><div className="min-w-[150px] flex-1"><b className="block text-sm">{c.name}</b><span className="font-mono text-xs text-muted-foreground">{c.phone}</span></div><b className="min-w-24 text-left font-mono text-sm">{money(c.balance)}</b><div className="flex gap-1">{c.removedFromGroup ? <Button variant="soft" className="min-h-8 px-2 text-xs" onClick={() => onAdd(c.phone)}><Check size={14} />إعادة</Button> : <Button variant="ghost" className="min-h-8 px-2 text-xs" onClick={() => onRemove(c.phone)}><XCircle size={14} />إيقاف</Button>}<Button variant="danger" className="min-h-8 px-2" onClick={() => { if (window.confirm('حذف الحساب نهائياً؟')) onDelete(c.phone); }} aria-label={`حذف ${c.name}`}><Trash2 size={14} /></Button></div></div>)}</div>;
+}
+
+export function AccountantTable({ accountants, onDelete }: { accountants: Accountant[]; onDelete: (phone: string) => void }) {
+  if (!accountants.length) return <Empty text="لا يوجد محاسبون" />;
+  return <div className="space-y-2">{accountants.map((a) => <div key={a.id} className="flex items-center gap-3 rounded-xl border p-3"><Avatar name={a.name} /><div className="flex-1"><b className="block text-sm">{a.name}</b><span className="font-mono text-xs text-muted-foreground">{a.phone}</span></div><b className="font-mono text-sm">{money(a.balance)}</b><Button variant="danger" className="min-h-8 px-2" onClick={() => { if (window.confirm('حذف الحساب نهائياً؟')) onDelete(a.phone); }} aria-label={`حذف ${a.name}`}><Trash2 size={14} /></Button></div>)}</div>;
+}
+
+export function SettingsForm({ settings, form, setForm, onSubmit, pending }: { settings?: Settings; form: Partial<Settings>; setForm: (value: Partial<Settings>) => void; onSubmit: (event: React.FormEvent) => void; pending: boolean }) {
+  const value = (key: keyof Settings) => form[key] ?? settings?.[key] ?? '';
+  return <form onSubmit={onSubmit} className="grid gap-4"><Field label="معرّف مجموعة واتساب" value={value('groupId') as string} onChange={(e) => setForm({ ...form, groupId: e.target.value })} placeholder="1203...@g.us" /><Field label="رابط المجموعة" type="url" value={value('groupLink') as string} onChange={(e) => setForm({ ...form, groupLink: e.target.value })} placeholder="https://chat.whatsapp.com/..." /><Field label="رقم واتساب الأدمن" value={value('whatsappNumber') as string} onChange={(e) => setForm({ ...form, whatsappNumber: e.target.value })} /><div className="grid gap-3 sm:grid-cols-3"><Field label="عمولة الراكب / برايفت لكل 5 د.أ" type="number" min="0" step="0.01" value={value('passengerCommission') as number} onChange={(e) => setForm({ ...form, passengerCommission: Number(e.target.value) })} /><Field label="عمولة الأوردر لكل 5 د.أ" type="number" min="0" step="0.01" value={value('orderCommission') as number} onChange={(e) => setForm({ ...form, orderCommission: Number(e.target.value) })} /><Field label="أرضية الجروب الأسبوعية" type="number" min="0" step="0.01" value={value('groupFloorFee') as number} onChange={(e) => setForm({ ...form, groupFloorFee: Number(e.target.value) })} /></div><div className="rounded-xl bg-muted/60 px-4 py-3 text-sm"><span className="text-muted-foreground">رصيد محفظة الجروب: </span><b>{money(settings?.groupWalletBalance ?? 0)}</b></div><Button type="submit" disabled={pending}>{pending ? 'جارٍ الحفظ...' : 'حفظ الإعدادات'}</Button></form>;
+}
+
+export function SignupRow({ request, onApprove, onReject }: { request: SignupRequest; onApprove: () => void; onReject: () => void }) {
+  return <div className="flex flex-wrap items-center gap-3 rounded-xl border p-4"><Avatar name={request.name} /><div className="min-w-[180px] flex-1"><b className="block">{request.name}</b><span className="font-mono text-xs text-muted-foreground">{request.phone} · {request.email || 'بدون بريد'}</span></div><span className="text-xs text-muted-foreground">{date(request.createdAt)}</span><div className="flex gap-2"><Button className="min-h-9 px-3 text-xs" onClick={onApprove}><Check size={15} />اعتماد</Button><Button variant="danger" className="min-h-9 px-3 text-xs" onClick={onReject}><X size={15} />رفض</Button></div></div>;
+}
+
+export function AccountantCaptainRows({ accounts, onRemove }: { accounts: { name: string; phone: string; balance: number; stats: { totalCommission: number } }[]; onRemove: (phone: string) => void }) {
+  return <div className="space-y-2">{accounts.map((account) => <div key={account.phone} className="flex items-center gap-3 rounded-xl border p-3"><Avatar name={account.name} /><div className="flex-1"><b className="block text-sm">{account.name}</b><span className="font-mono text-xs text-muted-foreground">{account.phone}</span></div><div className="hidden text-left sm:block"><b className="block font-mono text-xs">{money(account.balance)}</b><span className="text-[11px] text-muted-foreground">إجمالي العمولة: {money(account.stats.totalCommission)}</span></div><Button variant="ghost" className="min-h-8 px-2 text-xs" onClick={() => { if (window.confirm('إخراج الكابتن من المجموعة؟')) onRemove(account.phone); }}><XCircle size={14} />إيقاف</Button></div>)}</div>;
+}
