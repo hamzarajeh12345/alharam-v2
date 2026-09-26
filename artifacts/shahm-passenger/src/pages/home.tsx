@@ -11,7 +11,7 @@ const workspaces = [
 export default function Home() {
   return <main
     dir="rtl"
-    className="shahm-background grid min-h-[100dvh] place-items-center bg-background px-5 py-10"
+    className="shahm-background relative grid min-h-[100dvh] place-items-center bg-background px-5 pb-16 pt-10"
   >
     <div className="w-full max-w-xl">
       <Panel className="text-center">
@@ -33,7 +33,7 @@ export default function Home() {
           ))}
         </nav>
       </Panel>
-      <footer className="mt-5 text-center text-sm text-muted-foreground">
+      <footer className="fixed inset-x-0 bottom-3 text-center text-xs text-muted-foreground/70">
         تم تطويره من قبل Hamza rajeh{' '}
         <a className="font-semibold text-primary hover:underline" href="tel:0790905611">
           0790905611
