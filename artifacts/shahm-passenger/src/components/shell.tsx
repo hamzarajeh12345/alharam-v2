@@ -12,7 +12,7 @@ export function Shell({ children, role, title }: { children: ReactNode; role: Ap
     : role === 'accountant'
       ? [{ href: '/accountant', label: 'المحفظة', icon: WalletCards }, { href: '/accountant#transfer', label: 'تحويل رصيد', icon: ArrowUpRight }, { href: '/accountant#commission', label: 'إضافة عمولة', icon: Plus }]
       : [{ href: '/captain', label: 'ملفي المالي', icon: WalletCards }, { href: '/captain#ledger', label: 'سجل العمليات', icon: Activity }];
-  const logout = () => { clearSession(); setLocation('/'); };
+  const logout = () => { clearSession(); setLocation(`/${role}/login`); };
   return <div className="shahm-background min-h-[100dvh] bg-background">
     <aside className={`fixed inset-y-0 right-0 z-30 w-72 border-l bg-card p-5 transition-transform md:translate-x-0 ${mobileOpen ? 'translate-x-0' : 'translate-x-full'}`}>
       <div className="mb-10 flex items-center justify-between"><Link href="/" className="flex items-center gap-3"><span className="grid h-11 w-11 place-items-center rounded-2xl bg-primary text-lg font-extrabold text-primary-foreground">ش</span><span><b className="block text-xl">شهم</b><small className="text-xs text-muted-foreground">تشغيل المجموعة</small></span></Link><button className="md:hidden" onClick={() => setMobileOpen(false)} aria-label="إغلاق القائمة"><X size={20} /></button></div>

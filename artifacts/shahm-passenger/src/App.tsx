@@ -8,6 +8,7 @@ import Admin from '@/pages/admin';
 import Accountant from '@/pages/accountant';
 import Captain from '@/pages/captain';
 import NotFound from '@/pages/not-found';
+import RoleLogin from '@/pages/role-login';
 import { Route, Switch, Router as WouterRouter } from 'wouter';
 
 const queryClient = new QueryClient();
@@ -15,6 +16,9 @@ const queryClient = new QueryClient();
 function Router() {
   return <ErrorBoundary resetKey={window.location.pathname}><Switch>
     <Route path="/" component={Home} />
+    <Route path="/captain/login">{() => <RoleLogin role="captain" />}</Route>
+    <Route path="/accountant/login">{() => <RoleLogin role="accountant" />}</Route>
+    <Route path="/admin/login">{() => <RoleLogin role="admin" />}</Route>
     <Route path="/admin">{() => <AccessGuard role="admin"><Admin /></AccessGuard>}</Route>
     <Route path="/accountant">{() => <AccessGuard role="accountant"><Accountant /></AccessGuard>}</Route>
     <Route path="/captain">{() => <AccessGuard role="captain"><Captain /></AccessGuard>}</Route>
