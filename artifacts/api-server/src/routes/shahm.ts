@@ -69,6 +69,12 @@ function error(res: Response, status: number, message: string): void {
   res.status(status).json({ error: message });
 }
 
+function normalizeGroupId(value: string): string | null {
+  const groupId = value.trim();
+  const normalized = /^\d+$/u.test(groupId) ? `${groupId}@g.us` : groupId;
+  return /^\d+(?:-\d+)?@g\.us$/iu.test(normalized) ? normalized : null;
+}
+
 function requireAdmin(req: Request, res: Response): boolean {
   if (req.get("x-admin-key") !== ADMIN_KEY) {
     error(res, 401, "كلمة سر الإدارة غير صحيحة");
@@ -296,7 +302,12 @@ router.post("/admin/settings", async (req, res): Promise<void> => {
   const state = await getState();
   const input = parsed.data;
   if (input.groupId !== undefined) {
-    state.settings.groupId = input.groupId.trim();
+    const groupId = normalizeGroupId(input.groupId);
+    if (!groupId) {
+      error(res, 400, "معرف مجموعة واتساب غير صالح");
+      return;
+    }
+    state.settings.groupId = groupId;
   }
   if (input.groupLink !== undefined) {
     state.settings.groupLink = input.groupLink.trim();

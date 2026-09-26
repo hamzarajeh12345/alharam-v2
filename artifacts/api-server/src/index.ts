@@ -1,6 +1,7 @@
 import app from "./app";
 import { logger } from "./lib/logger";
 import { startGroupFloorScheduler } from "./lib/group-floor-scheduler";
+import { pool } from "@workspace/db";
 
 const rawPort = process.env["PORT"];
 
@@ -15,6 +16,10 @@ const port = Number(rawPort);
 if (Number.isNaN(port) || port <= 0) {
   throw new Error(`Invalid PORT value: "${rawPort}"`);
 }
+
+await pool.query(
+  "CREATE TABLE IF NOT EXISTS shahm_state (id integer PRIMARY KEY, data jsonb NOT NULL)",
+);
 
 app.listen(port, (err) => {
   if (err) {

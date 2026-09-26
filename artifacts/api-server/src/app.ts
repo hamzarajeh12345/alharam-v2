@@ -2,13 +2,14 @@ import express, { type Express } from "express";
 import cors from "cors";
 import pinoHttp from "pino-http";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import router from "./routes";
 import { logger } from "./lib/logger";
 
 const app: Express = express();
 const frontendDirectory = path.resolve(
-  process.cwd(),
-  "artifacts/shahm-passenger/dist/public",
+  path.dirname(fileURLToPath(import.meta.url)),
+  "../../shahm-passenger/dist/public",
 );
 
 app.use(
