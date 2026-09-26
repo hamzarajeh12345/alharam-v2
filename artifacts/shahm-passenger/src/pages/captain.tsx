@@ -19,7 +19,7 @@ export default function Captain() {
       <Metric label="وحدات الأوردرات" value={data.stats.orders} icon={BarChart3} tone="blue" />
       <Metric label="إجمالي العمولات" value={money(data.stats.totalCommission)} icon={CircleDollarSign} />
     </div>
-    <Panel className="mt-6">
+    <Panel id="ledger" className="mt-6">
       <SectionTitle eyebrow="سجل المحفظة" title="كل الحركات المالية" action={<span className="text-xs font-bold text-muted-foreground">{data.ledger.length} حركة</span>} />
       {data.ledger.length ? <LedgerRows entries={data.ledger} /> : <Empty text="لا توجد عمليات مسجلة على حسابك" />}
     </Panel>

@@ -83,8 +83,6 @@ export type ShahmState = {
   sessions: Record<string, { phone: string; role: "captain" | "accountant"; createdAt: string }>;
 };
 
-let cachedState: ShahmState | null = null;
-
 export const money = (value: unknown): number =>
   Math.round(Number(value || 0) * 100) / 100;
 
@@ -170,19 +168,17 @@ function normalizeState(value: unknown): ShahmState {
 }
 
 export async function getState(): Promise<ShahmState> {
-  if (cachedState) return cachedState;
   const rows = await db
     .select({ data: shahmStateTable.data })
     .from(shahmStateTable)
     .where(eq(shahmStateTable.id, 1))
     .limit(1);
   if (rows[0]?.data) {
-    cachedState = normalizeState(rows[0].data);
-    return cachedState;
+    return normalizeState(rows[0].data);
   }
-  cachedState = defaultState();
-  await db.insert(shahmStateTable).values({ id: 1, data: cachedState });
-  return cachedState;
+  const state = defaultState();
+  await db.insert(shahmStateTable).values({ id: 1, data: state });
+  return state;
 }
 
 export async function saveState(state: ShahmState): Promise<void> {
@@ -193,7 +189,6 @@ export async function saveState(state: ShahmState): Promise<void> {
       target: shahmStateTable.id,
       set: { data: state },
     });
-  cachedState = state;
 }
 
 export async function updateStateAtomically<T>(
@@ -214,7 +209,6 @@ export async function updateStateAtomically<T>(
       JSON.stringify(state),
     ]);
     await client.query("COMMIT");
-    cachedState = state;
     return value;
   } catch (err) {
     await client.query("ROLLBACK");

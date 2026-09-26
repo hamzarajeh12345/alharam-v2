@@ -27,8 +27,16 @@ if (!basePath) {
   );
 }
 
+const portalMode = process.env.PORTAL_MODE || 'staff';
+if (portalMode !== 'captain' && portalMode !== 'staff') {
+  throw new Error('PORTAL_MODE must be either "captain" or "staff"');
+}
+
 export default defineConfig({
   base: basePath,
+  define: {
+    'import.meta.env.VITE_PORTAL_MODE': JSON.stringify(portalMode),
+  },
   plugins: [
     react(),
     tailwindcss(),
@@ -61,7 +69,7 @@ export default defineConfig({
   },
   root: path.resolve(import.meta.dirname),
   build: {
-    outDir: path.resolve(import.meta.dirname, 'dist/public'),
+    outDir: path.resolve(import.meta.dirname, `dist/${portalMode}/public`),
     emptyOutDir: true,
   },
   server: {

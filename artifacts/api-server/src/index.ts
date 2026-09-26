@@ -2,6 +2,7 @@ import app from "./app";
 import { logger } from "./lib/logger";
 import { startGroupFloorScheduler } from "./lib/group-floor-scheduler";
 import { pool } from "@workspace/db";
+import { portalMode } from "./lib/portal";
 
 const rawPort = process.env["PORT"];
 
@@ -28,5 +29,5 @@ app.listen(port, (err) => {
   }
 
   logger.info({ port }, "Server listening");
-  startGroupFloorScheduler();
+  if (portalMode === "staff") startGroupFloorScheduler();
 });

@@ -60,10 +60,13 @@ import {
 import { processGreenApiWebhook } from "../lib/inventory-bot";
 import { logger } from "../lib/logger";
 import { hashPassword, isPasswordHash, verifyPassword } from "../lib/password";
+import { portalMode } from "../lib/portal";
 
 const router: IRouter = Router();
 const ADMIN_KEY = process.env.ADMIN_KEY;
-if (!ADMIN_KEY) throw new Error("ADMIN_KEY must be set to protect administrative routes");
+if (portalMode === "staff" && !ADMIN_KEY) {
+  throw new Error("ADMIN_KEY must be set to protect administrative routes");
+}
 
 function error(res: Response, status: number, message: string): void {
   res.status(status).json({ error: message });
@@ -432,29 +435,30 @@ router.post("/admin/topup", async (req, res): Promise<void> => {
     linkedPhone: "",
   });
 
-  router.post("/admin/group-wallet/topup", async (req, res): Promise<void> => {
-    if (!requireAdmin(req, res)) return;
-    const parsed = TopUpGroupWalletBody.safeParse(req.body);
-    if (!parsed.success) {
-      error(res, 400, "أدخل مبلغًا صحيحًا لشحن محفظة الجروب");
-      return;
-    }
-    const state = await getState();
-    state.settings.groupWalletBalance = money(
-      state.settings.groupWalletBalance + parsed.data.amount,
-    );
-    addLedger(state, {
-      type: "topup",
-      phone: "group",
-      amount: parsed.data.amount,
-      note: "شحن محفظة الجروب من الإدارة",
-      linkedPhone: "",
-    });
-    await saveState(state);
-    res.json({ balance: state.settings.groupWalletBalance });
-  });
   await saveState(state);
   res.json({ balance: account.balance });
+});
+
+router.post("/admin/group-wallet/topup", async (req, res): Promise<void> => {
+  if (!requireAdmin(req, res)) return;
+  const parsed = TopUpGroupWalletBody.safeParse(req.body);
+  if (!parsed.success) {
+    error(res, 400, "أدخل مبلغًا صحيحًا لشحن محفظة الجروب");
+    return;
+  }
+  const state = await getState();
+  state.settings.groupWalletBalance = money(
+    state.settings.groupWalletBalance + parsed.data.amount,
+  );
+  addLedger(state, {
+    type: "topup",
+    phone: "group",
+    amount: parsed.data.amount,
+    note: "شحن محفظة الجروب من الإدارة",
+    linkedPhone: "",
+  });
+  await saveState(state);
+  res.json({ balance: state.settings.groupWalletBalance });
 });
 
 router.post("/admin/withdraw", async (req, res): Promise<void> => {

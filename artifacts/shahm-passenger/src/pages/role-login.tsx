@@ -15,18 +15,36 @@ const roleContent = {
   admin: { title: 'دخول الإدارة', submit: 'دخول لوحة الإدارة' },
 } satisfies Record<AppRole, { title: string; submit: string }>;
 
+function getApiErrorMessage(error: unknown): string | undefined {
+  if (
+    !error ||
+    typeof error !== 'object' ||
+    !('data' in error) ||
+    !error.data ||
+    typeof error.data !== 'object' ||
+    !('error' in error.data) ||
+    typeof error.data.error !== 'string'
+  ) {
+    return undefined;
+  }
+  return error.data.error;
+}
+
 export default function RoleLogin({ role }: { role: AppRole }) {
   const [, setLocation] = useLocation();
   const [credentials, setCredentials] = useState({ phone: '', password: '', adminKey: '' });
   const [signup, setSignup] = useState({ name: '', phone: '', email: '', password: '' });
   const [message, setMessage] = useState('');
-  const [showSignup, setShowSignup] = useState(false);
+  const [checkingAdminKey, setCheckingAdminKey] = useState(false);
+  const [showSignup, setShowSignup] = useState(
+    () => role === 'captain' && window.location.hash === '#signup',
+  );
   const captainLogin = useCaptainLogin();
   const accountantLogin = useAccountantLogin();
   const submitSignup = useSubmitSignup();
   const content = roleContent[role];
 
-  const signIn = (event: FormEvent<HTMLFormElement>) => {
+  const signIn = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setMessage('');
 
@@ -34,6 +52,22 @@ export default function RoleLogin({ role }: { role: AppRole }) {
       if (!credentials.adminKey.trim()) {
         setMessage('أدخل مفتاح الإدارة للمتابعة');
         return;
+      }
+      setCheckingAdminKey(true);
+      try {
+        const response = await fetch('/api/admin/accounts', {
+          headers: { 'x-admin-key': credentials.adminKey.trim() },
+        });
+        if (!response.ok) {
+          const body: unknown = await response.json();
+          setMessage(getApiErrorMessage({ data: body }) ?? 'مفتاح الإدارة غير صحيح');
+          return;
+        }
+      } catch {
+        setMessage('تعذر الاتصال بالخادم للتحقق من مفتاح الإدارة');
+        return;
+      } finally {
+        setCheckingAdminKey(false);
       }
       startRoleSession('admin', credentials.adminKey.trim());
       setLocation('/admin');
@@ -53,7 +87,7 @@ export default function RoleLogin({ role }: { role: AppRole }) {
     );
   };
 
-  const pending = captainLogin.isPending || accountantLogin.isPending;
+  const pending = checkingAdminKey || captainLogin.isPending || accountantLogin.isPending;
 
   return <main
     dir="rtl"
@@ -146,19 +180,26 @@ export default function RoleLogin({ role }: { role: AppRole }) {
               onSubmit={(event) => {
                 event.preventDefault();
                 setMessage('');
-                submitSignup.mutate({ data: signup }, {
+                submitSignup.mutate({
+                  data: {
+                    ...signup,
+                    email: signup.email.trim() || undefined,
+                  },
+                }, {
                   onSuccess: () => {
                     setMessage('تم استلام طلبك. سيظهر للمسؤول للمراجعة.');
                     setShowSignup(false);
                   },
-                  onError: () => setMessage('تعذر إرسال الطلب. تحقق من البيانات وحاول مرة أخرى.'),
+                  onError: (error) => setMessage(
+                    getApiErrorMessage(error) ?? 'تعذر إرسال الطلب. تحقق من البيانات وحاول مرة أخرى.',
+                  ),
                 });
               }}
               className="grid gap-4"
             >
               <Field label="الاسم" value={signup.name} onChange={(event) => setSignup({ ...signup, name: event.target.value })} required />
               <Field label="رقم الجوال" type="tel" value={signup.phone} onChange={(event) => setSignup({ ...signup, phone: event.target.value })} required />
-              <Field label="البريد الإلكتروني" type="email" value={signup.email} onChange={(event) => setSignup({ ...signup, email: event.target.value })} />
+              <Field label="البريد الإلكتروني (اختياري)" type="email" value={signup.email} onChange={(event) => setSignup({ ...signup, email: event.target.value })} />
               <Field label="كلمة المرور" type="password" autoComplete="new-password" value={signup.password} onChange={(event) => setSignup({ ...signup, password: event.target.value })} required />
               <Button data-testid="button-submit-signup" type="submit" disabled={submitSignup.isPending}>
                 {submitSignup.isPending ? 'جارٍ الإرسال...' : 'إرسال الطلب'}

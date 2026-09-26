@@ -34,8 +34,8 @@ export function SelectField({ label, children, ...props }: React.SelectHTMLAttri
   return <label className="grid gap-1.5 text-sm font-semibold"><span>{label}</span><select className="h-11 rounded-xl border bg-background px-3 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/15" {...props}>{children}</select></label>;
 }
 
-export function Panel({ children, className = '' }: { children: ReactNode; className?: string }) {
-  return <section className={`rounded-2xl border bg-card p-5 shadow-[var(--shadow-card)] ${className}`}>{children}</section>;
+export function Panel({ children, className = '', ...props }: React.HTMLAttributes<HTMLElement>) {
+  return <section className={`rounded-2xl border bg-card p-5 shadow-[var(--shadow-card)] ${className}`} {...props}>{children}</section>;
 }
 
 export function SectionTitle({ eyebrow, title, action }: { eyebrow?: string; title: string; action?: ReactNode }) {
@@ -87,8 +87,8 @@ export function SettingsForm({ settings, form, setForm, onSubmit, pending }: { s
   return <form onSubmit={onSubmit} className="grid gap-4"><Field label="معرّف مجموعة واتساب" value={value('groupId') as string} onChange={(e) => setForm({ ...form, groupId: e.target.value })} placeholder="1203...@g.us" /><Field label="رابط المجموعة" type="url" value={value('groupLink') as string} onChange={(e) => setForm({ ...form, groupLink: e.target.value })} placeholder="https://chat.whatsapp.com/..." /><Field label="رقم واتساب الأدمن" value={value('whatsappNumber') as string} onChange={(e) => setForm({ ...form, whatsappNumber: e.target.value })} /><div className="grid gap-3 sm:grid-cols-3"><Field label="عمولة الراكب / برايفت لكل 5 د.أ" type="number" min="0" step="0.01" value={value('passengerCommission') as number} onChange={(e) => setForm({ ...form, passengerCommission: Number(e.target.value) })} /><Field label="عمولة الأوردر لكل 5 د.أ" type="number" min="0" step="0.01" value={value('orderCommission') as number} onChange={(e) => setForm({ ...form, orderCommission: Number(e.target.value) })} /><Field label="أرضية الجروب الأسبوعية" type="number" min="0" step="0.01" value={value('groupFloorFee') as number} onChange={(e) => setForm({ ...form, groupFloorFee: Number(e.target.value) })} /></div><div className="rounded-xl bg-muted/60 px-4 py-3 text-sm"><span className="text-muted-foreground">رصيد محفظة الجروب: </span><b>{money(settings?.groupWalletBalance ?? 0)}</b></div><Button type="submit" disabled={pending}>{pending ? 'جارٍ الحفظ...' : 'حفظ الإعدادات'}</Button></form>;
 }
 
-export function SignupRow({ request, onApprove, onReject }: { request: SignupRequest; onApprove: () => void; onReject: () => void }) {
-  return <div className="flex flex-wrap items-center gap-3 rounded-xl border p-4"><Avatar name={request.name} /><div className="min-w-[180px] flex-1"><b className="block">{request.name}</b><span className="font-mono text-xs text-muted-foreground">{request.phone} · {request.email || 'بدون بريد'}</span></div><span className="text-xs text-muted-foreground">{date(request.createdAt)}</span><div className="flex gap-2"><Button className="min-h-9 px-3 text-xs" onClick={onApprove}><Check size={15} />اعتماد</Button><Button variant="danger" className="min-h-9 px-3 text-xs" onClick={onReject}><X size={15} />رفض</Button></div></div>;
+export function SignupRow({ request, onApprove, onReject, disabled = false }: { request: SignupRequest; onApprove: () => void; onReject: () => void; disabled?: boolean }) {
+  return <div className="flex flex-wrap items-center gap-3 rounded-xl border p-4"><Avatar name={request.name} /><div className="min-w-[180px] flex-1"><b className="block">{request.name}</b><span className="font-mono text-xs text-muted-foreground">{request.phone} · {request.email || 'بدون بريد'}</span></div><span className="text-xs text-muted-foreground">{date(request.createdAt)}</span><div className="flex gap-2"><Button className="min-h-9 px-3 text-xs" onClick={onApprove} disabled={disabled}><Check size={15} />اعتماد</Button><Button variant="danger" className="min-h-9 px-3 text-xs" onClick={onReject} disabled={disabled}><X size={15} />رفض</Button></div></div>;
 }
 
 export function AccountantCaptainRows({ accounts, onRemove }: { accounts: { name: string; phone: string; balance: number; stats: { totalCommission: number } }[]; onRemove: (phone: string) => void }) {
