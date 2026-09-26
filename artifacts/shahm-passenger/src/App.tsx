@@ -27,10 +27,12 @@ function Router() {
     ) : (
       <Switch>
         <Route path="/" component={Home} />
+        <Route path="/signup">{() => <RoleLogin role="captain" />}</Route>
         <Route path="/accountant/login">{() => <RoleLogin role="accountant" />}</Route>
         <Route path="/admin/login">{() => <RoleLogin role="admin" />}</Route>
         <Route path="/admin">{() => <AccessGuard role="admin"><Admin /></AccessGuard>}</Route>
         <Route path="/accountant">{() => <AccessGuard role="accountant"><Accountant /></AccessGuard>}</Route>
+        <Route path="/captain/login">{() => <RoleLogin role="captain" />}</Route>
         <Route component={NotFound} />
       </Switch>
     )}
