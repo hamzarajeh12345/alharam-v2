@@ -2,7 +2,7 @@ type GreenApiConfig = {
   baseUrl: string;
   instanceId: string;
   apiToken: string;
-  webhookToken: string;
+  webhookToken?: string;
 };
 
 function getConfig(): GreenApiConfig | null {
@@ -10,7 +10,7 @@ function getConfig(): GreenApiConfig | null {
   const instanceId = process.env.GREEN_API_INSTANCE_ID?.trim();
   const apiToken = process.env.GREEN_API_TOKEN?.trim();
   const webhookToken = process.env.GREEN_API_WEBHOOK_TOKEN?.trim();
-  if (!baseUrl || !instanceId || !apiToken || !webhookToken) return null;
+  if (!baseUrl || !instanceId || !apiToken) return null;
   const url = new URL(baseUrl);
   if (url.protocol !== "https:") {
     throw new Error("GREEN_API_URL must use HTTPS");
@@ -19,12 +19,12 @@ function getConfig(): GreenApiConfig | null {
 }
 
 export function isGreenApiConfigured(): boolean {
-  return getConfig() !== null;
+  return Boolean(getConfig()?.webhookToken);
 }
 
 export function isGreenApiWebhookAuthorized(authorization: string | undefined): boolean {
   const config = getConfig();
-  if (!config || !authorization) return false;
+  if (!config?.webhookToken || !authorization) return false;
   return authorization === `Bearer ${config.webhookToken}` ||
     authorization === config.webhookToken;
 }
@@ -67,18 +67,46 @@ export async function getGreenApiInstanceStatus(): Promise<string> {
   return status;
 }
 
+export async function getGreenApiMessage(chatId: string, messageId: string): Promise<Record<string, unknown>> {
+  return requestGreenApi("getMessage", "POST", { chatId, idMessage: messageId });
+}
+
 export async function deleteGreenApiMessage(chatId: string, messageId: string): Promise<void> {
-  await requestGreenApi("deleteMessage", "POST", { chatId, idMessage: messageId });
+  const result = await requestGreenApi("deleteMessage", "POST", { chatId, idMessage: messageId });
+  if (result.result === false) {
+    throw new Error("GREEN-API declined to delete the message");
+  }
 }
 
 export async function sendGreenApiMessage(
   chatId: string,
   message: string,
   quotedMessageId?: string,
-): Promise<void> {
-  await requestGreenApi("sendMessage", "POST", {
+): Promise<string | null> {
+  const result = await requestGreenApi("sendMessage", "POST", {
     chatId,
     message,
     ...(quotedMessageId ? { quotedMessageId } : {}),
   });
+  const idMessage = result.idMessage;
+  return typeof idMessage === "string" ? idMessage : null;
+}
+
+export async function getGroupMembersPost(chatId: string): Promise<string[]> {
+  const config = getConfig();
+  if (!config) throw new Error("GREEN-API credentials are not configured");
+  const result = await requestGreenApi("getGroupData", "POST", { groupId: chatId });
+  const participantsRaw = Array.isArray(result.participants) ? result.participants : [];
+  const members: string[] = [];
+  for (const participant of participantsRaw) {
+    if (!participant || typeof participant !== "object") continue;
+    const entry = participant as Record<string, unknown>;
+    const id = typeof entry.id === "string"
+      ? entry.id
+      : typeof entry.phoneNumber === "string"
+        ? entry.phoneNumber
+        : "";
+    if (id.endsWith("@c.us")) members.push(id);
+  }
+  return members;
 }

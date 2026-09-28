@@ -1,28 +1,15 @@
 import { logger } from "./logger";
-import {
-  commissionFor,
-  findCaptain,
-  getState,
-  normalizePhone,
-  recordCommission,
-  saveState,
-  updateStateAtomically,
-  type CommissionCategory,
-  type InventoryConfirmation,
-  type InventoryRequest,
-  type ShahmState,
-} from "./shahm-state";
-import {
-  deleteGreenApiMessage,
-  sendGreenApiMessage,
-} from "./green-api";
+import { commissionFor, findCaptain, getState, normalizePhone } from "./shahm-state";
+import { deleteGreenApiMessage, getGreenApiMessage } from "./green-api";
 
 type JsonObject = Record<string, unknown>;
+type CachedRequest = { category: "passengers" | "orders"; price: number; producerPhone: string; createdAt: number };
 
 let webhookQueue: Promise<void> = Promise.resolve();
-const INVALID_SELF_TRANSACTION_MESSAGE = "لا يمكن اعتماد العمولة بين نفس رقم المستهلك والمنتج";
-const insufficientBalanceMessage = (phone: string) =>
-  `${phone}، الرجاء شحن الرصيد، رصيدك غير كافي`;
+const requestCache = new Map<string, CachedRequest>();
+const MINIMUM_GROUP_BALANCE = 0.75;
+const REQUEST_CACHE_TTL_MS = 48 * 60 * 60 * 1000;
+const REQUEST_CACHE_LIMIT = 2_000;
 
 function object(value: unknown): JsonObject | undefined {
   return value && typeof value === "object" && !Array.isArray(value)
@@ -34,24 +21,46 @@ function stringValue(value: unknown): string {
   return typeof value === "string" ? value : "";
 }
 
+function extractText(data: JsonObject): string {
+  const text = object(data.textMessageData);
+  const extended = object(data.extendedTextMessageData) || object(data.extendedTextMessage);
+  return stringValue(text?.textMessage) || stringValue(data.textMessage) || stringValue(extended?.text);
+}
+
 function getMessageText(messageData: JsonObject): string {
-  const text = object(messageData.textMessageData);
+  return extractText(messageData);
+}
+
+function getQuotedMessage(messageData: JsonObject): JsonObject | undefined {
+  const direct = object(messageData.quotedMessage);
   const extended = object(messageData.extendedTextMessageData);
-  const reaction = object(messageData.reactionMessageData);
-  return stringValue(text?.textMessage) ||
-    stringValue(extended?.text) ||
-    stringValue(reaction?.text);
+  return direct || object(extended?.quotedMessage);
 }
 
 function getQuotedMessageId(messageData: JsonObject): string {
-  const quoted = object(messageData.quotedMessage);
+  const quoted = getQuotedMessage(messageData);
   const extended = object(messageData.extendedTextMessageData);
-  const extendedQuote = object(extended?.quotedMessage);
   const context = object(extended?.contextInfo);
   return stringValue(quoted?.stanzaId) ||
     stringValue(quoted?.idMessage) ||
-    stringValue(extendedQuote?.stanzaId) ||
+    stringValue(extended?.stanzaId) ||
     stringValue(context?.stanzaId);
+}
+
+function getQuotedSenderPhone(messageData: JsonObject): string {
+  const quoted = getQuotedMessage(messageData);
+  const extended = object(messageData.extendedTextMessageData);
+  const context = object(extended?.contextInfo);
+  return normalizePhone(quoted?.participant || extended?.participant || context?.participant);
+}
+
+function getQuotedMessageText(messageData: JsonObject): string {
+  const quoted = getQuotedMessage(messageData);
+  if (!quoted) return "";
+  const direct = extractText(quoted);
+  if (direct) return direct;
+  const nested = object(quoted.messageData);
+  return nested ? extractText(nested) : "";
 }
 
 function getSenderPhone(senderData: JsonObject): string {
@@ -73,13 +82,9 @@ function parsePrice(text: string): number | null {
   const normalized = normalizeMessageText(text);
   const labeled = normalized.match(/(?:السعر|سعر)\s*[:=]?\s*(\d+(?:[.,]\d{1,2})?)/u);
   const typeIndex = Math.max(
-    normalized.indexOf("راكب"),
-    normalized.indexOf("ركاب"),
-    normalized.indexOf("برايفت"),
-    normalized.indexOf("private"),
-    normalized.indexOf("خاص"),
-    normalized.indexOf("اوردر"),
-    normalized.indexOf("order"),
+    normalized.indexOf("راكب"), normalized.indexOf("ركاب"),
+    normalized.indexOf("برايفت"), normalized.indexOf("private"),
+    normalized.indexOf("خاص"), normalized.indexOf("اوردر"), normalized.indexOf("order"),
   );
   const textAfterType = typeIndex >= 0 ? normalized.slice(typeIndex) : normalized;
   const firstNumber = textAfterType.match(/\d+(?:[.,]\d{1,2})?/u)?.[0];
@@ -89,112 +94,49 @@ function parsePrice(text: string): number | null {
   return Number.isFinite(amount) && amount > 0 ? amount : null;
 }
 
-function parseCategory(text: string): CommissionCategory | null {
+function parseCategory(text: string): CachedRequest["category"] | null {
   const normalized = normalizeMessageText(text);
-  const passenger =
-    normalized.includes("راكب") ||
-    normalized.includes("ركاب") ||
-    normalized.includes("برايفت") ||
-    normalized.includes("private") ||
-    normalized.includes("خاص");
-  const order =
-    normalized.includes("اوردر") ||
-    normalized.includes("order");
+  const passenger = ["راكب", "ركاب", "برايفت", "private", "خاص"].some((word) => normalized.includes(word));
+  const order = normalized.includes("اوردر") || normalized.includes("order");
   if (passenger === order) return null;
   return passenger ? "passengers" : "orders";
 }
 
-function isConfirmation(text: string): boolean {
-  return /^تم[.!؟\s]*$/u.test(normalizeMessageText(text).trim());
-}
-
-function isLike(text: string): boolean {
-  return text.replace(/\uFE0F/g, "").trim() === "👍";
-}
-
-function requestFromText(
-  state: ShahmState,
-  text: string,
-  messageId: string,
-  chatId: string,
-  producerPhone: string,
-): InventoryRequest | null {
+function parseRequest(text: string, producerPhone: string): CachedRequest | null {
   const category = parseCategory(text);
   const price = parsePrice(text);
   if (!category || price === null) return null;
-  return {
-    messageId,
-    chatId,
-    producerPhone,
-    category,
-    price,
-    commission: commissionFor(state, category, price),
-    createdAt: new Date().toISOString(),
-  };
+  return { category, price, producerPhone, createdAt: Date.now() };
 }
 
-function makeConfirmation(
-  request: InventoryRequest,
-  messageId: string,
-  consumerPhone: string,
-): InventoryConfirmation {
-  return {
-    messageId,
-    requestMessageId: request.messageId,
-    consumerPhone,
-    producerPhone: request.producerPhone,
-    category: request.category,
-    price: request.price,
-    commission: request.commission,
-    status: "pending",
-    deleteCompleted: false,
-    notificationCompleted: false,
-    rejectionMessage: "",
-    createdAt: new Date().toISOString(),
-  };
+function cacheKey(chatId: string, messageId: string): string {
+  return `${chatId}:${messageId}`;
 }
 
-async function rejectConfirmation(
-  confirmation: InventoryConfirmation,
-  chatId: string,
-  message: string,
-): Promise<void> {
-  const current = await updateStateAtomically((state) => {
-    const existing = state.inventoryConfirmations.find(
-      (candidate) => candidate.messageId === confirmation.messageId,
-    );
-    const entry = existing || { ...confirmation };
-    if (!existing) {
-      state.inventoryConfirmations.push(entry);
+function rememberRequest(key: string, request: CachedRequest): void {
+  const now = Date.now();
+  for (const [cachedKey, cachedRequest] of requestCache) {
+    if (now - cachedRequest.createdAt > REQUEST_CACHE_TTL_MS) requestCache.delete(cachedKey);
+  }
+  if (requestCache.size >= REQUEST_CACHE_LIMIT) {
+    const oldestKey = requestCache.keys().next().value;
+    if (oldestKey) requestCache.delete(oldestKey);
+  }
+  requestCache.set(key, request);
+}
+
+async function deleteWithRetry(chatId: string, messageId: string, attempts = 5): Promise<boolean> {
+  for (let attempt = 1; attempt <= attempts; attempt++) {
+    try {
+      await deleteGreenApiMessage(chatId, messageId);
+      return true;
+    } catch (err) {
+      logger.warn({ err, attempt }, "Group message deletion failed, retrying");
+      if (attempt < attempts) await new Promise((resolve) => setTimeout(resolve, 1_000 * attempt));
     }
-    entry.status = "rejecting";
-    entry.rejectionMessage = message;
-    return { ...entry };
-  });
-  if (!current.deleteCompleted) {
-    await deleteGreenApiMessage(chatId, current.messageId);
-    await updateStateAtomically((state) => {
-      const entry = state.inventoryConfirmations.find(
-        (candidate) => candidate.messageId === current.messageId,
-      );
-      if (entry) entry.deleteCompleted = true;
-    });
   }
-  if (!current.notificationCompleted) {
-    await sendGreenApiMessage(chatId, message);
-    await updateStateAtomically((state) => {
-      const entry = state.inventoryConfirmations.find(
-        (candidate) => candidate.messageId === current.messageId,
-      );
-      if (entry) entry.notificationCompleted = true;
-    });
-  }
-  await updateStateAtomically((state) => {
-    const entry = state.inventoryConfirmations.find(
-      (candidate) => candidate.messageId === current.messageId,
-    );
-    if (entry) entry.status = "rejected";
-  });
+  logger.error("Group message deletion failed after all retries");
+  return false;
 }
 
 export async function processGreenApiWebhook(payload: unknown): Promise<void> {
@@ -205,143 +147,98 @@ export async function processGreenApiWebhook(payload: unknown): Promise<void> {
 
 async function handleGreenApiWebhook(payload: unknown): Promise<void> {
   const body = object(payload);
-  if (body?.typeWebhook !== "incomingMessageReceived") return;
+  if (body?.typeWebhook !== "incomingMessageReceived") {
+    logger.info({ eventType: stringValue(body?.typeWebhook) || "unknown" }, "Ignoring GREEN-API webhook event");
+    return;
+  }
   const senderData = object(body.senderData);
-  const messageData = object(body.messageData);
   const chatId = stringValue(senderData?.chatId);
+  const messageData = object(body.messageData);
   const messageId = stringValue(body.idMessage);
-  if (!senderData || !messageData || !chatId || !messageId) return;
+  if (!senderData || !chatId || !messageData || !messageId) {
+    logger.warn({ hasSenderData: Boolean(senderData), hasChatId: Boolean(chatId), hasMessageData: Boolean(messageData), hasMessageId: Boolean(messageId) }, "Ignoring incomplete GREEN-API incoming message");
+    return;
+  }
 
-  const state = structuredClone(await getState());
-  if (!state.settings.groupId || chatId !== state.settings.groupId) return;
+  const state = await getState();
+  if (!state.settings.groupId || chatId !== state.settings.groupId) {
+    logger.info({ groupChat: chatId.endsWith("@g.us"), configuredGroupMatch: Boolean(state.settings.groupId && chatId === state.settings.groupId) }, "Ignoring GREEN-API message outside configured group");
+    return;
+  }
+
   const senderPhone = getSenderPhone(senderData);
+  logger.info({ messageType: stringValue(messageData.typeMessage) || "unknown", hasSender: Boolean(senderPhone), groupChat: chatId.endsWith("@g.us") }, "Processing GREEN-API group message");
   const actor = findCaptain(state, senderPhone);
-  if (!actor) return;
-
-  const typeMessage = stringValue(messageData.typeMessage);
-  if (typeMessage === "reactionMessage") {
-    const reactionText = getMessageText(messageData);
-    if (!isLike(reactionText)) return;
-    await processLike(messageData, messageId, chatId, senderPhone);
+  if (!actor || actor.removedFromGroup || actor.balance < MINIMUM_GROUP_BALANCE) {
+    const reason = !senderPhone ? "missing-sender" : !actor ? "not-captain" : actor.removedFromGroup ? "removed-from-group" : "low-balance";
+    logger.info({ reason }, "Deleting group message by sender policy");
+    await deleteWithRetry(chatId, messageId, 3);
     return;
   }
 
-  if (typeMessage !== "textMessage" && typeMessage !== "extendedTextMessage") return;
+  const messageType = stringValue(messageData.typeMessage);
+  if (!["textMessage", "extendedTextMessage", "quotedMessage"].includes(messageType)) return;
+
   const text = getMessageText(messageData);
-  const request = requestFromText(state, text, messageId, chatId, senderPhone);
-  if (request) {
-    if (!state.inventoryRequests.some((entry) => entry.messageId === messageId)) {
-      state.inventoryRequests.push(request);
-      await saveState(state);
-    }
-    return;
-  }
-  if (!isConfirmation(text)) return;
+  const quotedId = getQuotedMessageId(messageData);
+  const key = quotedId ? cacheKey(chatId, quotedId) : "";
+  const quotedText = getQuotedMessageText(messageData);
 
-  const requestMessageId = getQuotedMessageId(messageData);
-  const inventoryRequest = state.inventoryRequests.find(
-    (entry) => entry.messageId === requestMessageId && entry.chatId === chatId,
-  );
-  if (!inventoryRequest) return;
-  const existingConfirmation = state.inventoryConfirmations.find(
-    (entry) => entry.messageId === messageId,
-  );
-  if (existingConfirmation) {
-    if (existingConfirmation.status === "rejecting") {
-      await rejectConfirmation(
-        existingConfirmation,
-        chatId,
-        existingConfirmation.rejectionMessage || insufficientBalanceMessage(senderPhone),
-      );
+  // Keep only short-lived message details for balance checks; no inventory entries,
+  // confirmations, commission ledger entries, or balance changes are created.
+  if (quotedId) {
+    const savedRequest = state.inventoryRequests.find(
+      (entry) => entry.messageId === quotedId && entry.chatId === chatId,
+    );
+    let request = requestCache.get(key) ||
+      (savedRequest
+        ? {
+            category: savedRequest.category,
+            price: savedRequest.price,
+            producerPhone: savedRequest.producerPhone,
+            createdAt: Date.now(),
+          }
+        : null) ||
+      parseRequest(quotedText, getQuotedSenderPhone(messageData));
+    if (!request) {
+      try {
+        const replyFromHistory = await getGreenApiMessage(chatId, messageId);
+        const quotedFromHistory = object(replyFromHistory.quotedMessage);
+        const quotedTextFromHistory = quotedFromHistory
+          ? getMessageText(quotedFromHistory)
+          : "";
+        request = parseRequest(
+          quotedTextFromHistory,
+          normalizePhone(quotedFromHistory?.participant || getQuotedSenderPhone(messageData)),
+        );
+        if (request) rememberRequest(key, request);
+      } catch (err) {
+        logger.warn({ err }, "Could not retrieve quoted request from GREEN-API");
+      }
     }
+    logger.info({ hasQuotedId: Boolean(quotedId), hasQuotedText: Boolean(quotedText), requestFound: Boolean(request) }, "Checked GREEN-API quoted request");
+    if (request) {
+      const commission = commissionFor(state, request.category, request.price);
+      if (actor.balance < commission) {
+        logger.info({ balance: actor.balance, commission }, "Deleting order reply because captain balance cannot cover commission");
+        await deleteWithRetry(chatId, messageId, 3);
+        return;
+      }
+      logger.info({ balance: actor.balance, commission }, "Captain balance covers order commission");
+      return;
+    }
+    logger.info("Deleting quoted reply because its request amount could not be verified");
+    await deleteWithRetry(chatId, messageId, 3);
     return;
   }
 
-  const confirmation = makeConfirmation(inventoryRequest, messageId, senderPhone);
-  if (senderPhone === inventoryRequest.producerPhone) {
-    await rejectConfirmation(confirmation, chatId, INVALID_SELF_TRANSACTION_MESSAGE);
+  const request = parseRequest(text, senderPhone);
+  if (!request) return;
+  const commission = commissionFor(state, request.category, request.price);
+  if (actor.balance < commission) {
+    logger.info({ balance: actor.balance, commission }, "Deleting inventory request because captain balance cannot cover commission");
+    await deleteWithRetry(chatId, messageId, 3);
     return;
   }
-  if (actor.balance < confirmation.commission) {
-    await rejectConfirmation(confirmation, chatId, insufficientBalanceMessage(senderPhone));
-    return;
-  }
-  state.inventoryConfirmations.push(confirmation);
-  await saveState(state);
-}
-
-async function processLike(
-  messageData: JsonObject,
-  reactionMessageId: string,
-  chatId: string,
-  producerPhone: string,
-): Promise<void> {
-  const quotedMessageId = getQuotedMessageId(messageData);
-  const result = await updateStateAtomically((state) => {
-    const confirmation = state.inventoryConfirmations.find(
-      (entry) => entry.messageId === quotedMessageId,
-    );
-    if (
-      !confirmation ||
-      confirmation.producerPhone !== producerPhone ||
-      (confirmation.status !== "pending" && confirmation.status !== "settling")
-    ) {
-      return null;
-    }
-    const consumer = findCaptain(state, confirmation.consumerPhone);
-    const producer = findCaptain(state, confirmation.producerPhone);
-    if (!consumer || !producer) {
-      return {
-        confirmationMessageId: confirmation.messageId,
-        missingAccount: true as const,
-      };
-    }
-    if (consumer.balance < confirmation.commission) {
-      confirmation.status = "rejecting";
-      confirmation.rejectionMessage = insufficientBalanceMessage(consumer.phone);
-      return {
-        confirmation: { ...confirmation },
-        rejectionMessage: confirmation.rejectionMessage,
-        insufficientBalance: true as const,
-      };
-    }
-    recordCommission(
-      state,
-      consumer,
-      producer,
-      confirmation.category,
-      confirmation.price,
-    );
-    confirmation.status = "settled";
-    return {
-      consumerPhone: consumer.phone,
-      producerPhone: producer.phone,
-      commission: confirmation.commission,
-      requestMessageId: confirmation.requestMessageId,
-    };
-  });
-  if (!result) return;
-  if ("missingAccount" in result) {
-    logger.error(
-      { reactionMessageId, confirmationMessageId: result.confirmationMessageId },
-      "Cannot settle inventory confirmation because a captain account is missing",
-    );
-    return;
-  }
-  if ("insufficientBalance" in result) {
-    if (!result.confirmation) {
-      throw new Error("Rejected inventory confirmation was not persisted");
-    }
-    await rejectConfirmation(result.confirmation, chatId, result.rejectionMessage);
-    return;
-  }
-  logger.info(
-    {
-      consumerPhone: result.consumerPhone,
-      producerPhone: result.producerPhone,
-      commission: result.commission,
-      requestMessageId: result.requestMessageId,
-    },
-    "Settled WhatsApp inventory commission",
-  );
+  rememberRequest(cacheKey(chatId, messageId), request);
 }
