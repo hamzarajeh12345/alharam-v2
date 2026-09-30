@@ -136,7 +136,9 @@ app.use((req, res, next) => {
   const isStaticAsset =
     path.startsWith("/assets/") ||
     path === "/favicon.ico" ||
-    path === "/robots.txt";
+    path === "/robots.txt" ||
+    path === "/shahm-logo.jpg" ||
+    path === "/shahm-mark.jpg";
   const captainOnlyPath =
     isStaticAsset ||
     path === "/" ||
