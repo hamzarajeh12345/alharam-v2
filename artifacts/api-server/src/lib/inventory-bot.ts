@@ -1,12 +1,13 @@
 import { logger } from "./logger";
 import { commissionFor, findCaptain, getState, normalizePhone } from "./shahm-state";
-import { deleteGreenApiMessage, getGreenApiMessage } from "./green-api";
+import { deleteGreenApiMessage, getGreenApiMessage, isGreenApiGroupAdmin } from "./green-api";
 
 type JsonObject = Record<string, unknown>;
 type CachedRequest = { category: "passengers" | "orders"; price: number; producerPhone: string; createdAt: number };
 
-let webhookQueue: Promise<void> = Promise.resolve();
+const inFlightWebhooks = new Map<string, Promise<void>>();
 const requestCache = new Map<string, CachedRequest>();
+let adminStatusCache: { chatId: string; checkedAt: number; isAdmin: boolean | null } | null = null;
 const MINIMUM_GROUP_BALANCE = 0.75;
 const REQUEST_CACHE_TTL_MS = 48 * 60 * 60 * 1000;
 const REQUEST_CACHE_LIMIT = 2_000;
@@ -126,6 +127,12 @@ function rememberRequest(key: string, request: CachedRequest): void {
 }
 
 async function deleteWithRetry(chatId: string, messageId: string, attempts = 5): Promise<boolean> {
+  // Do not wait for the diagnostic admin lookup before deleting a violating
+  // message. GREEN-API's delete request should be sent as soon as the webhook
+  // reaches this point.
+  void ensureAdminWarning(chatId).catch((err) => {
+    logger.warn({ err }, "Could not run GREEN-API group admin diagnostic");
+  });
   for (let attempt = 1; attempt <= attempts; attempt++) {
     try {
       await deleteGreenApiMessage(chatId, messageId);
@@ -135,14 +142,55 @@ async function deleteWithRetry(chatId: string, messageId: string, attempts = 5):
       if (attempt < attempts) await new Promise((resolve) => setTimeout(resolve, 1_000 * attempt));
     }
   }
-  logger.error("Group message deletion failed after all retries");
+  logger.error(
+    "Group message deletion failed after all retries. " +
+    "If the message stays visible to everyone, make sure the WhatsApp account of the " +
+    "GREEN-API instance is an ADMIN in the group — WhatsApp silently ignores " +
+    "delete-for-everyone requests from non-admin accounts.",
+  );
   return false;
 }
 
+async function ensureAdminWarning(chatId: string): Promise<void> {
+  const now = Date.now();
+  if (adminStatusCache && adminStatusCache.chatId === chatId && now - adminStatusCache.checkedAt < 10 * 60_000) {
+    return;
+  }
+  const isAdmin = await isGreenApiGroupAdmin(chatId);
+  adminStatusCache = { chatId, checkedAt: now, isAdmin };
+  if (isAdmin === false) {
+    logger.error(
+      "GREEN-API instance is NOT an admin of the configured group. " +
+      "Deletions will NOT remove messages for other members. " +
+      "Open WhatsApp and make the instance account a group admin to enable deletion.",
+    );
+  } else if (isAdmin === null) {
+    logger.warn("Could not verify whether the GREEN-API instance is a group admin");
+  }
+}
+
 export async function processGreenApiWebhook(payload: unknown): Promise<void> {
-  const operation = webhookQueue.then(() => handleGreenApiWebhook(payload));
-  webhookQueue = operation.then(() => undefined, () => undefined);
-  return operation;
+  const body = object(payload);
+  const senderData = object(body?.senderData);
+  const chatId = stringValue(senderData?.chatId);
+  const messageId = stringValue(body?.idMessage);
+  const key = body?.typeWebhook === "incomingMessageReceived" && chatId && messageId
+    ? `${chatId}:${messageId}`
+    : "";
+  if (!key) return handleGreenApiWebhook(payload);
+
+  const existing = inFlightWebhooks.get(key);
+  if (existing) return existing;
+
+  // Process distinct messages concurrently so one slow history lookup or delete
+  // does not hold up the next message's moderation decision.
+  const operation = handleGreenApiWebhook(payload);
+  inFlightWebhooks.set(key, operation);
+  try {
+    await operation;
+  } finally {
+    if (inFlightWebhooks.get(key) === operation) inFlightWebhooks.delete(key);
+  }
 }
 
 async function handleGreenApiWebhook(payload: unknown): Promise<void> {
@@ -162,7 +210,12 @@ async function handleGreenApiWebhook(payload: unknown): Promise<void> {
 
   const state = await getState();
   if (!state.settings.groupId || chatId !== state.settings.groupId) {
-    logger.info({ groupChat: chatId.endsWith("@g.us"), configuredGroupMatch: Boolean(state.settings.groupId && chatId === state.settings.groupId) }, "Ignoring GREEN-API message outside configured group");
+    logger.info({
+      groupChat: chatId.endsWith("@g.us"),
+      configuredGroupMatch: Boolean(state.settings.groupId && chatId === state.settings.groupId),
+      incomingChatId: chatId,
+      configuredGroupId: state.settings.groupId,
+    }, "Ignoring GREEN-API message outside configured group");
     return;
   }
 
@@ -170,7 +223,13 @@ async function handleGreenApiWebhook(payload: unknown): Promise<void> {
   logger.info({ messageType: stringValue(messageData.typeMessage) || "unknown", hasSender: Boolean(senderPhone), groupChat: chatId.endsWith("@g.us") }, "Processing GREEN-API group message");
   const actor = findCaptain(state, senderPhone);
   if (!actor || actor.removedFromGroup || actor.balance < MINIMUM_GROUP_BALANCE) {
-    const reason = !senderPhone ? "missing-sender" : !actor ? "not-captain" : actor.removedFromGroup ? "removed-from-group" : "low-balance";
+    const reason = !senderPhone
+      ? "missing-sender"
+      : !actor
+        ? "not-captain"
+        : actor.removedFromGroup
+          ? "removed-from-group"
+          : "low-balance";
     logger.info({ reason }, "Deleting group message by sender policy");
     await deleteWithRetry(chatId, messageId, 3);
     return;

@@ -1,3 +1,5 @@
+import { logger } from "./logger";
+
 type GreenApiConfig = {
   baseUrl: string;
   instanceId: string;
@@ -72,10 +74,61 @@ export async function getGreenApiMessage(chatId: string, messageId: string): Pro
 }
 
 export async function deleteGreenApiMessage(chatId: string, messageId: string): Promise<void> {
-  const result = await requestGreenApi("deleteMessage", "POST", { chatId, idMessage: messageId });
+  // WhatsApp only removes a message FOR EVERYONE when the instance account is an
+  // admin of the group. Without admin rights the API still answers 200 but the
+  // message stays visible — so we pass onlySenderDelete:false explicitly and
+  // verify admin rights separately.
+  const result = await requestGreenApi("deleteMessage", "POST", {
+    chatId,
+    idMessage: messageId,
+    onlySenderDelete: false,
+  });
   if (result.result === false) {
     throw new Error("GREEN-API declined to delete the message");
   }
+}
+
+export async function isGreenApiGroupAdmin(chatId: string): Promise<boolean | null> {
+  const config = getConfig();
+  if (!config) return null;
+  try {
+    const settings = await requestGreenApi("getSettings", "GET");
+    const wid = stringValue(settings.wid);
+    if (!wid) return null;
+    const result = await requestGreenApi("getGroupData", "POST", { groupId: chatId });
+    const normalizeWid = (value: unknown): string =>
+      typeof value === "string"
+        ? value.split("@")[0].split(":")[0].replace(/\D/gu, "")
+        : "";
+    const botNumber = normalizeWid(wid);
+    if (!botNumber) return null;
+
+    // GREEN-API versions may report admins through either field. Compare phone
+    // digits because one field can include a device suffix or a different JID.
+    const groupAdmins = Array.isArray(result.groupAdmins) ? result.groupAdmins : [];
+    if (groupAdmins.some((admin) => {
+      const entry = admin && typeof admin === "object" ? admin as Record<string, unknown> : undefined;
+      return normalizeWid(entry?.id ?? entry?.phoneNumber ?? admin) === botNumber;
+    })) return true;
+
+    const participants = Array.isArray(result.participants) ? result.participants : [];
+    for (const participant of participants) {
+      if (!participant || typeof participant !== "object") continue;
+      const entry = participant as Record<string, unknown>;
+      const id = typeof entry.id === "string" ? entry.id
+        : typeof entry.phoneNumber === "string" ? entry.phoneNumber : "";
+      if (normalizeWid(id) === botNumber) return entry.isAdmin === true || entry.isSuperAdmin === true;
+    }
+    logger.info({ participantsCount: participants.length, groupAdminsCount: groupAdmins.length }, "Instance wid not found among group participants or admins");
+    return false;
+  } catch (err) {
+    logger.warn({ err }, "Could not verify group admin status for GREEN-API instance");
+    return null;
+  }
+}
+
+function stringValue(value: unknown): string {
+  return typeof value === "string" ? value : "";
 }
 
 export async function sendGreenApiMessage(
