@@ -1,5 +1,5 @@
 import { logger } from "./logger";
-import { commissionFor, getState, normalizePhone } from "./shahm-state";
+import { commissionFor, getState, normalizePhone, recordCommission, updateStateAtomically } from "./shahm-state";
 import { deleteGreenApiMessage, getGreenApiMessage, isGreenApiGroupAdmin, resolveGreenApiGroupPhone } from "./green-api";
 
 type JsonObject = Record<string, unknown>;
@@ -74,27 +74,17 @@ async function getSenderPhone(chatId: string, senderData: JsonObject): Promise<s
 }
 
 function normalizeMessageText(value: string): string {
-  return value
-    .normalize("NFKC")
+  return value.normalize("NFKC")
     .replace(/[٠-٩]/g, (digit) => String(digit.charCodeAt(0) - 0x660))
     .replace(/[۰-۹]/g, (digit) => String(digit.charCodeAt(0) - 0x6f0))
-    .replace(/[أإآ]/g, "ا")
-    .replace(/ى/g, "ي")
-    .replace(/\u0640/g, "")
-    .toLowerCase();
+    .replace(/[أإآ]/g, "ا").replace(/ى/g, "ي").replace(/\u0640/g, "").trim().toLowerCase();
 }
-
 function parsePrice(text: string): number | null {
   const normalized = normalizeMessageText(text);
   const labeled = normalized.match(/(?:السعر|سعر)\s*[:=]?\s*(\d+(?:[.,]\d{1,2})?)/u);
-  const typeIndex = Math.max(
-    normalized.indexOf("راكب"), normalized.indexOf("ركاب"),
-    normalized.indexOf("برايفت"), normalized.indexOf("private"),
-    normalized.indexOf("خاص"), normalized.indexOf("اوردر"), normalized.indexOf("order"),
-  );
+  const typeIndex = Math.max(normalized.indexOf("راكب"), normalized.indexOf("ركاب"), normalized.indexOf("برايفت"), normalized.indexOf("private"), normalized.indexOf("خاص"), normalized.indexOf("اوردر"), normalized.indexOf("order"));
   const textAfterType = typeIndex >= 0 ? normalized.slice(typeIndex) : normalized;
-  const firstNumber = textAfterType.match(/\d+(?:[.,]\d{1,2})?/u)?.[0];
-  const value = labeled?.[1] ?? firstNumber;
+  const value = labeled?.[1] ?? textAfterType.match(/\d+(?:[.,]\d{1,2})?/u)?.[0];
   if (!value) return null;
   const amount = Number(value.replace(",", "."));
   return Number.isFinite(amount) && amount > 0 ? amount : null;
@@ -107,7 +97,6 @@ function parseCategory(text: string): CachedRequest["category"] | null {
   if (passenger === order) return null;
   return passenger ? "passengers" : "orders";
 }
-
 function parseRequest(text: string, producerPhone: string): CachedRequest | null {
   const category = parseCategory(text);
   const price = parsePrice(text);
@@ -237,8 +226,9 @@ async function handleGreenApiWebhook(payload: unknown): Promise<void> {
     return;
   }
   logger.info({ messageType: stringValue(messageData.typeMessage) || "unknown", hasSender: true, senderIsLid: senderId.toLowerCase().endsWith("@lid"), groupChat: chatId.endsWith("@g.us") }, "Processing GREEN-API group message");
+  const messageType = stringValue(messageData.typeMessage);
   const actor = findCaptainByNormalizedPhone(state, senderPhone);
-  if (!actor || actor.removedFromGroup || actor.balance < MINIMUM_GROUP_BALANCE) {
+  if (!actor || actor.removedFromGroup || (messageType !== "reactionMessage" && actor.balance < MINIMUM_GROUP_BALANCE)) {
     const reason = !senderPhone
       ? "missing-sender"
       : !actor
@@ -251,7 +241,28 @@ async function handleGreenApiWebhook(payload: unknown): Promise<void> {
     return;
   }
 
-  const messageType = stringValue(messageData.typeMessage);
+  if (messageType === "reactionMessage") {
+    const reaction = object(messageData.extendedTextMessageData) || object(messageData.reactionMessageData);
+    const emoji = stringValue(reaction?.text);
+    const targetId = getQuotedMessageId(messageData) || stringValue(reaction?.stanzaId) || stringValue(reaction?.idMessage);
+    if (!["👍", "👍🏻"].includes(emoji) || !targetId) return;
+    const result = await updateStateAtomically((current) => {
+      const confirmation = current.inventoryConfirmations.find((entry) => entry.messageId === targetId && entry.status === "pending");
+      if (!confirmation || normalizePhone(confirmation.producerPhone) !== senderPhone) return "ignored" as const;
+      const consumer = findCaptainByNormalizedPhone(current, confirmation.consumerPhone);
+      const producer = findCaptainByNormalizedPhone(current, confirmation.producerPhone);
+      if (!consumer || !producer || consumer.balance < confirmation.commission) {
+        confirmation.status = "rejected";
+        return "rejected" as const;
+      }
+      recordCommission(current, consumer, producer, confirmation.category, confirmation.price, "automatic");
+      confirmation.status = "settled";
+      return "settled" as const;
+    });
+    logger.info({ result, targetId }, "Processed inventory confirmation reaction");
+    if (result === "rejected") await deleteWithRetry(chatId, targetId, 3);
+    return;
+  }
   if (!["textMessage", "extendedTextMessage", "quotedMessage"].includes(messageType)) return;
 
   const text = getMessageText(messageData);
@@ -300,6 +311,24 @@ async function handleGreenApiWebhook(payload: unknown): Promise<void> {
         return;
       }
       logger.info({ balance: actor.balance, commission }, "Captain balance covers order commission");
+      if (normalizeMessageText(text) === "تم") {
+        if (normalizePhone(request.producerPhone) === senderPhone) {
+          logger.info("Ignoring inventory confirmation where producer replied to their own request");
+          return;
+        }
+        await updateStateAtomically((current) => {
+          if (current.inventoryConfirmations.some((entry) => entry.messageId === messageId)) return;
+          const durableRequest = current.inventoryRequests.find((entry) => entry.messageId === quotedId && entry.chatId === chatId);
+          if (!durableRequest) return;
+          current.inventoryConfirmations.unshift({
+            messageId, requestMessageId: quotedId, consumerPhone: senderPhone,
+            producerPhone: durableRequest.producerPhone, category: durableRequest.category,
+            price: durableRequest.price, commission: durableRequest.commission,
+            status: "pending", deleteCompleted: false, notificationCompleted: false,
+            rejectionMessage: "", createdAt: new Date().toISOString(),
+          });
+        });
+      }
       return;
     }
     logger.info("Deleting quoted reply because its request amount could not be verified");
@@ -315,5 +344,13 @@ async function handleGreenApiWebhook(payload: unknown): Promise<void> {
     await deleteWithRetry(chatId, messageId, 3);
     return;
   }
+  await updateStateAtomically((current) => {
+    if (current.inventoryRequests.some((entry) => entry.messageId === messageId && entry.chatId === chatId)) return;
+    current.inventoryRequests.unshift({
+      messageId, chatId, producerPhone: senderPhone, category: request.category,
+      price: request.price, commission, createdAt: new Date().toISOString(),
+    });
+    if (current.inventoryRequests.length > 5_000) current.inventoryRequests.length = 5_000;
+  });
   rememberRequest(cacheKey(chatId, messageId), request);
 }
