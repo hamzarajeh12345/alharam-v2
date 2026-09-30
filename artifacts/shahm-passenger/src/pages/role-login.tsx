@@ -7,6 +7,7 @@ import {
   useSubmitSignup,
 } from '@workspace/api-client-react';
 import { Button, Feedback, Field, Panel } from '@/components/shahm-ui';
+import { BrandLogo } from '@/components/brand-logo';
 import { startRoleSession, type AppRole } from '@/lib/access';
 
 const roleContent = {
@@ -37,7 +38,10 @@ export default function RoleLogin({ role }: { role: AppRole }) {
   const [message, setMessage] = useState('');
   const [checkingAdminKey, setCheckingAdminKey] = useState(false);
   const [showSignup, setShowSignup] = useState(
-    () => role === 'captain' && window.location.hash === '#signup',
+    () =>
+      role === 'captain' &&
+      (window.location.hash === '#signup' ||
+        window.location.hash === '#join'),
   );
   const captainLogin = useCaptainLogin();
   const accountantLogin = useAccountantLogin();
@@ -96,6 +100,7 @@ export default function RoleLogin({ role }: { role: AppRole }) {
     <div className="w-full max-w-md">
       <Panel className="overflow-hidden p-0">
         <div className="border-b bg-secondary/45 p-6">
+          <BrandLogo className="mx-auto mb-5 h-32 w-24 rounded-xl object-cover shadow-sm" />
           <Link href="/" className="mb-5 inline-flex items-center gap-2 text-sm font-semibold text-muted-foreground hover:text-primary">
             <ArrowRight size={16} aria-hidden="true" />
             الرئيسية

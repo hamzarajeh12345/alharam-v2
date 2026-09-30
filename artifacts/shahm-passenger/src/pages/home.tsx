@@ -1,10 +1,11 @@
 import { Link } from 'wouter';
-import { BriefcaseBusiness, Calculator } from 'lucide-react';
+import { BriefcaseBusiness, Calculator, UserPlus } from 'lucide-react';
 import { Panel } from '@/components/shahm-ui';
-
+import { BrandLogo } from '@/components/brand-logo';
 const workspaces = [
-  { href: '/accountant/login', label: 'دخول المحاسب', icon: Calculator },
   { href: '/admin/login', label: 'دخول الإدارة', icon: BriefcaseBusiness },
+  { href: '/accountant/login', label: 'دخول المحاسب', icon: Calculator },
+  { href: '/admin/login#signup', label: 'طلب انضمام كابتن', icon: UserPlus },
 ];
 
 export default function Home() {
@@ -14,7 +15,8 @@ export default function Home() {
   >
     <div className="w-full max-w-xl">
       <Panel className="text-center">
-        <h1 className="text-3xl font-extrabold">أهلاً بك في شهم</h1>
+        <BrandLogo className="mx-auto mb-5 h-48 w-36 rounded-2xl object-cover shadow-lg" />
+        <h1 className="text-3xl font-extrabold">أهلاً بك</h1>
         <p className="mt-3 text-sm text-muted-foreground">مساحة الإدارة والمحاسبة</p>
         <nav aria-label="مساحات الدخول" className="mt-7 grid gap-3 sm:grid-cols-3">
           {workspaces.map(({ href, label, icon: Icon }) => (

@@ -1,6 +1,6 @@
 import { Link } from 'wouter';
-import { CarFront } from 'lucide-react';
 import { Panel } from '@/components/shahm-ui';
+import { BrandLogo } from '@/components/brand-logo';
 
 export default function CaptainHome() {
   return <main
@@ -9,10 +9,8 @@ export default function CaptainHome() {
   >
     <div className="w-full max-w-md">
       <Panel className="text-center">
-        <span className="mx-auto mb-5 grid h-14 w-14 place-items-center rounded-2xl bg-primary text-primary-foreground">
-          <CarFront size={28} aria-hidden="true" />
-        </span>
-        <h1 className="text-3xl font-extrabold">أهلاً بك كابتن شهم</h1>
+        <BrandLogo className="mx-auto mb-5 h-48 w-36 rounded-2xl object-cover shadow-lg" />
+        <h1 className="text-3xl font-extrabold">أهلاً بك كابتن</h1>
         <p className="mt-3 text-sm text-muted-foreground">هذه مساحة الكباتن فقط</p>
         <Link
           href="/captain/login"
