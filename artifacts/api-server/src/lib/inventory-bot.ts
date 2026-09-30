@@ -1,6 +1,6 @@
 import { logger } from "./logger";
 import { commissionFor, findCaptain, getState, normalizePhone } from "./shahm-state";
-import { deleteGreenApiMessage, getGreenApiMessage, isGreenApiGroupAdmin } from "./green-api";
+import { deleteGreenApiMessage, getGreenApiMessage, isGreenApiGroupAdmin, resolveGreenApiGroupPhone } from "./green-api";
 
 type JsonObject = Record<string, unknown>;
 type CachedRequest = { category: "passengers" | "orders"; price: number; producerPhone: string; createdAt: number };
@@ -64,8 +64,13 @@ function getQuotedMessageText(messageData: JsonObject): string {
   return nested ? extractText(nested) : "";
 }
 
-function getSenderPhone(senderData: JsonObject): string {
-  return normalizePhone(senderData.sender);
+async function getSenderPhone(chatId: string, senderData: JsonObject): Promise<string> {
+  const senderId = stringValue(senderData.sender);
+  if (senderId.toLowerCase().endsWith("@lid")) {
+    const phoneNumber = await resolveGreenApiGroupPhone(chatId, senderId);
+    return normalizePhone(phoneNumber);
+  }
+  return normalizePhone(senderId);
 }
 
 function normalizeMessageText(value: string): string {
@@ -219,8 +224,13 @@ async function handleGreenApiWebhook(payload: unknown): Promise<void> {
     return;
   }
 
-  const senderPhone = getSenderPhone(senderData);
-  logger.info({ messageType: stringValue(messageData.typeMessage) || "unknown", hasSender: Boolean(senderPhone), groupChat: chatId.endsWith("@g.us") }, "Processing GREEN-API group message");
+  const senderId = stringValue(senderData.sender);
+  const senderPhone = await getSenderPhone(chatId, senderData);
+  if (!senderPhone) {
+    logger.warn({ senderIsLid: senderId.toLowerCase().endsWith("@lid") }, "Could not resolve GREEN-API sender phone; skipping moderation to avoid deleting a valid captain's message");
+    return;
+  }
+  logger.info({ messageType: stringValue(messageData.typeMessage) || "unknown", hasSender: true, senderIsLid: senderId.toLowerCase().endsWith("@lid"), groupChat: chatId.endsWith("@g.us") }, "Processing GREEN-API group message");
   const actor = findCaptain(state, senderPhone);
   if (!actor || actor.removedFromGroup || actor.balance < MINIMUM_GROUP_BALANCE) {
     const reason = !senderPhone

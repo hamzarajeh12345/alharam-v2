@@ -7,6 +7,10 @@ type GreenApiConfig = {
   webhookToken?: string;
 };
 
+type GroupPhoneIndex = Map<string, string>;
+const groupPhoneIndexCache = new Map<string, { expiresAt: number; index: GroupPhoneIndex }>();
+const groupPhoneIndexInFlight = new Map<string, Promise<GroupPhoneIndex>>();
+
 function getConfig(): GreenApiConfig | null {
   const baseUrl = process.env.GREEN_API_URL?.trim().replace(/\/+$/, "");
   const instanceId = process.env.GREEN_API_INSTANCE_ID?.trim();
@@ -71,6 +75,40 @@ export async function getGreenApiInstanceStatus(): Promise<string> {
 
 export async function getGreenApiMessage(chatId: string, messageId: string): Promise<Record<string, unknown>> {
   return requestGreenApi("getMessage", "POST", { chatId, idMessage: messageId });
+}
+
+export async function resolveGreenApiGroupPhone(chatId: string, senderId: string): Promise<string | null> {
+  const normalizedSenderId = senderId.trim().toLowerCase();
+  if (!normalizedSenderId.endsWith("@lid")) return null;
+
+  let index = groupPhoneIndexCache.get(chatId);
+  if (!index || index.expiresAt <= Date.now()) {
+    let pending = groupPhoneIndexInFlight.get(chatId);
+    if (!pending) {
+      pending = requestGreenApi("getGroupData", "POST", { groupId: chatId }).then((result) => {
+        const nextIndex: GroupPhoneIndex = new Map();
+        const participants = Array.isArray(result.participants) ? result.participants : [];
+        for (const participant of participants) {
+          if (!participant || typeof participant !== "object") continue;
+          const entry = participant as Record<string, unknown>;
+          const phoneNumber = stringValue(entry.phoneNumber);
+          if (!phoneNumber.endsWith("@c.us")) continue;
+          for (const alias of [entry.id, entry.lid]) {
+            if (typeof alias === "string" && alias.toLowerCase().endsWith("@lid")) {
+              nextIndex.set(alias.trim().toLowerCase(), phoneNumber);
+            }
+          }
+        }
+        groupPhoneIndexCache.set(chatId, { expiresAt: Date.now() + 60_000, index: nextIndex });
+        return nextIndex;
+      }).finally(() => {
+        groupPhoneIndexInFlight.delete(chatId);
+      });
+      groupPhoneIndexInFlight.set(chatId, pending);
+    }
+    index = { expiresAt: Date.now() + 60_000, index: await pending };
+  }
+  return index.index.get(normalizedSenderId) || null;
 }
 
 export async function deleteGreenApiMessage(chatId: string, messageId: string): Promise<void> {
