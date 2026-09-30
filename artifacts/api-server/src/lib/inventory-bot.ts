@@ -1,5 +1,5 @@
 import { logger } from "./logger";
-import { commissionFor, findCaptain, getState, normalizePhone } from "./shahm-state";
+import { commissionFor, getState, normalizePhone } from "./shahm-state";
 import { deleteGreenApiMessage, getGreenApiMessage, isGreenApiGroupAdmin, resolveGreenApiGroupPhone } from "./green-api";
 
 type JsonObject = Record<string, unknown>;
@@ -119,6 +119,12 @@ function cacheKey(chatId: string, messageId: string): string {
   return `${chatId}:${messageId}`;
 }
 
+function findCaptainByNormalizedPhone(state: Awaited<ReturnType<typeof getState>>, phone: string) {
+  const normalized = normalizePhone(phone);
+  if (!normalized) return undefined;
+  return state.captains.find((captain) => normalizePhone(captain.phone) === normalized);
+}
+
 function rememberRequest(key: string, request: CachedRequest): void {
   const now = Date.now();
   for (const [cachedKey, cachedRequest] of requestCache) {
@@ -231,7 +237,7 @@ async function handleGreenApiWebhook(payload: unknown): Promise<void> {
     return;
   }
   logger.info({ messageType: stringValue(messageData.typeMessage) || "unknown", hasSender: true, senderIsLid: senderId.toLowerCase().endsWith("@lid"), groupChat: chatId.endsWith("@g.us") }, "Processing GREEN-API group message");
-  const actor = findCaptain(state, senderPhone);
+  const actor = findCaptainByNormalizedPhone(state, senderPhone);
   if (!actor || actor.removedFromGroup || actor.balance < MINIMUM_GROUP_BALANCE) {
     const reason = !senderPhone
       ? "missing-sender"
