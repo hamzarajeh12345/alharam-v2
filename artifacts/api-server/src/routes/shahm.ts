@@ -64,6 +64,7 @@ import { portalMode } from "../lib/portal";
 
 const router: IRouter = Router();
 const ADMIN_KEY = process.env.ADMIN_KEY;
+const SESSION_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 if (portalMode === "staff" && !ADMIN_KEY) {
   throw new Error("ADMIN_KEY must be set to protect administrative routes");
 }
@@ -94,7 +95,11 @@ function requireSession(
 ): Account | null {
   const token = String(req.get("x-token") || "");
   const session = state.sessions[token];
-  if (!session || session.role !== role) {
+  if (
+    !session || session.role !== role ||
+    !Number.isFinite(Date.parse(session.createdAt)) ||
+    Date.now() - Date.parse(session.createdAt) > SESSION_MAX_AGE_MS
+  ) {
     error(res, 401, "الجلسة غير صالحة، سجّل الدخول من جديد");
     return null;
   }
@@ -183,6 +188,12 @@ async function login(
   if (!isPasswordHash(account.password)) {
     account.password = hashPassword(parsed.data.password);
   }
+  const now = Date.now();
+  for (const [sessionToken, session] of Object.entries(state.sessions)) {
+    if (!Number.isFinite(Date.parse(session.createdAt)) || now - Date.parse(session.createdAt) > SESSION_MAX_AGE_MS) {
+      delete state.sessions[sessionToken];
+    }
+  }
   const token = createId();
   state.sessions[token] = {
     phone: account.phone,
@@ -198,11 +209,11 @@ async function login(
   });
 }
 
-router.post("/captain/login", (req, res) => {
-  void login(req, res, "captain");
+router.post("/captain/login", async (req, res): Promise<void> => {
+  await login(req, res, "captain");
 });
-router.post("/accountant/login", (req, res) => {
-  void login(req, res, "accountant");
+router.post("/accountant/login", async (req, res): Promise<void> => {
+  await login(req, res, "accountant");
 });
 
 router.get("/captain/me", async (req, res): Promise<void> => {
@@ -559,14 +570,14 @@ async function markGroupMembership(
   res.json({ ok: true, message: added ? "تمت إعادة الحساب" : "تم تسجيل الإزالة" });
 }
 
-router.post("/admin/remove-from-group", (req, res) => {
-  void markGroupMembership(req, res, "admin", false);
+router.post("/admin/remove-from-group", async (req, res): Promise<void> => {
+  await markGroupMembership(req, res, "admin", false);
 });
-router.post("/admin/add-to-group", (req, res) => {
-  void markGroupMembership(req, res, "admin", true);
+router.post("/admin/add-to-group", async (req, res): Promise<void> => {
+  await markGroupMembership(req, res, "admin", true);
 });
-router.post("/accountant/remove-from-group", (req, res) => {
-  void markGroupMembership(req, res, "accountant", false);
+router.post("/accountant/remove-from-group", async (req, res): Promise<void> => {
+  await markGroupMembership(req, res, "accountant", false);
 });
 
 router.get("/admin/signup-requests", async (req, res): Promise<void> => {

@@ -3,6 +3,8 @@ import { logger } from "./lib/logger";
 import { startGroupFloorScheduler } from "./lib/group-floor-scheduler";
 import { pool } from "@workspace/db";
 import { portalMode } from "./lib/portal";
+import { hashPassword, isPasswordHash } from "./lib/password";
+import { updateStateAtomically } from "./lib/shahm-state";
 
 const rawPort = process.env["PORT"];
 
@@ -21,6 +23,14 @@ if (Number.isNaN(port) || port <= 0) {
 await pool.query(
   "CREATE TABLE IF NOT EXISTS shahm_state (id integer PRIMARY KEY, data jsonb NOT NULL)",
 );
+
+await updateStateAtomically((state) => {
+  for (const account of [...state.captains, ...state.accountants, ...state.signupRequests]) {
+    if (typeof account.password === "string" && !isPasswordHash(account.password)) {
+      account.password = hashPassword(account.password);
+    }
+  }
+});
 
 app.listen(port, (err) => {
   if (err) {

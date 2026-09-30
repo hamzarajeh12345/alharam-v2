@@ -14,7 +14,7 @@ export function hashPassword(password: string): string {
 
 export function verifyPassword(password: string, stored: string): boolean {
   const [algorithm, salt, storedHash] = stored.split("$");
-  if (algorithm !== "scrypt" || !salt || !storedHash) return stored === password;
+  if (algorithm !== "scrypt" || !salt || !storedHash) return false;
   const expected = Buffer.from(storedHash, "hex");
   const actual = scryptSync(password, salt, KEY_LENGTH);
   return expected.length === actual.length && timingSafeEqual(expected, actual);

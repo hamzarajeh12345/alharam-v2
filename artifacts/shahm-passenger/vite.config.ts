@@ -31,6 +31,10 @@ const portalMode = process.env.PORTAL_MODE || 'staff';
 if (portalMode !== 'captain' && portalMode !== 'staff') {
   throw new Error('PORTAL_MODE must be either "captain" or "staff"');
 }
+const allowedHosts = process.env.VITE_ALLOWED_HOSTS
+  ?.split(',')
+  .map((host) => host.trim())
+  .filter(Boolean);
 
 export default defineConfig({
   base: basePath,
@@ -76,7 +80,7 @@ export default defineConfig({
     port,
     strictPort: true,
     host: '0.0.0.0',
-    allowedHosts: true,
+    allowedHosts,
     fs: {
       strict: true,
     },
@@ -84,6 +88,6 @@ export default defineConfig({
   preview: {
     port,
     host: '0.0.0.0',
-    allowedHosts: true,
+    allowedHosts,
   },
 });
