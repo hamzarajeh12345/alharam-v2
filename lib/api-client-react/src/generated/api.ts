@@ -2153,7 +2153,7 @@ export const getGetAccountantSignupRequestsUrl = () => {
 }
 
 /**
- * @summary List pending captain signup requests for accountants (read-only)
+ * @summary List pending captain signup requests for accountants
  */
 export const getAccountantSignupRequests = async ( options?: Parameters<typeof customFetch>[1]): Promise<SignupRequest[]> => {
 
@@ -2200,7 +2200,7 @@ export type GetAccountantSignupRequestsQueryError = ErrorType<UnauthorizedRespon
 
 
 /**
- * @summary List pending captain signup requests for accountants (read-only)
+ * @summary List pending captain signup requests for accountants
  */
 
 export function useGetAccountantSignupRequests<TData = Awaited<ReturnType<typeof getAccountantSignupRequests>>, TError = ErrorType<UnauthorizedResponse>>(
@@ -2220,6 +2220,154 @@ export function useGetAccountantSignupRequests<TData = Awaited<ReturnType<typeof
 
 
 
+
+export const getAccountantApproveSignupRequestUrl = (id: string,) => {
+
+
+
+
+  return `/api/accountant/signup-requests/${id}/approve`
+}
+
+/**
+ * @summary Approve a captain signup request
+ */
+export const accountantApproveSignupRequest = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<Captain> => {
+
+  return customFetch<Captain>(getAccountantApproveSignupRequestUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getAccountantApproveSignupRequestMutationKey = () => ['accountantApproveSignupRequest'] as const;
+
+export const getAccountantApproveSignupRequestMutationOptions = <TError = ErrorType<UnauthorizedResponse | NotFoundResponse | ConflictResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof accountantApproveSignupRequest>>, TError,AccountantApproveSignupRequestMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof accountantApproveSignupRequest>>, TError,AccountantApproveSignupRequestMutationVariables, TContext> => {
+
+const mutationKey = getAccountantApproveSignupRequestMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof accountantApproveSignupRequest>>, AccountantApproveSignupRequestMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  accountantApproveSignupRequest(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AccountantApproveSignupRequestMutationResult = NonNullable<Awaited<ReturnType<typeof accountantApproveSignupRequest>>>
+
+    export type AccountantApproveSignupRequestMutationError = ErrorType<UnauthorizedResponse | NotFoundResponse | ConflictResponse>
+    export type AccountantApproveSignupRequestMutationVariables = {id: string}
+
+    /**
+ * @summary Approve a captain signup request
+ */
+export const useAccountantApproveSignupRequest = <TError = ErrorType<UnauthorizedResponse | NotFoundResponse | ConflictResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof accountantApproveSignupRequest>>, TError,AccountantApproveSignupRequestMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof accountantApproveSignupRequest>>,
+        TError,
+        AccountantApproveSignupRequestMutationVariables,
+        TContext
+      > => {
+      return useMutation(getAccountantApproveSignupRequestMutationOptions(options));
+    }
+
+export const getAccountantRejectSignupRequestUrl = (id: string,) => {
+
+
+
+
+  return `/api/accountant/signup-requests/${id}/reject`
+}
+
+/**
+ * @summary Reject a captain signup request
+ */
+export const accountantRejectSignupRequest = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<MessageResponse> => {
+
+  return customFetch<MessageResponse>(getAccountantRejectSignupRequestUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getAccountantRejectSignupRequestMutationKey = () => ['accountantRejectSignupRequest'] as const;
+
+export const getAccountantRejectSignupRequestMutationOptions = <TError = ErrorType<UnauthorizedResponse | NotFoundResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof accountantRejectSignupRequest>>, TError,AccountantRejectSignupRequestMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof accountantRejectSignupRequest>>, TError,AccountantRejectSignupRequestMutationVariables, TContext> => {
+
+const mutationKey = getAccountantRejectSignupRequestMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof accountantRejectSignupRequest>>, AccountantRejectSignupRequestMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  accountantRejectSignupRequest(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AccountantRejectSignupRequestMutationResult = NonNullable<Awaited<ReturnType<typeof accountantRejectSignupRequest>>>
+
+    export type AccountantRejectSignupRequestMutationError = ErrorType<UnauthorizedResponse | NotFoundResponse>
+    export type AccountantRejectSignupRequestMutationVariables = {id: string}
+
+    /**
+ * @summary Reject a captain signup request
+ */
+export const useAccountantRejectSignupRequest = <TError = ErrorType<UnauthorizedResponse | NotFoundResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof accountantRejectSignupRequest>>, TError,AccountantRejectSignupRequestMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof accountantRejectSignupRequest>>,
+        TError,
+        AccountantRejectSignupRequestMutationVariables,
+        TContext
+      > => {
+      return useMutation(getAccountantRejectSignupRequestMutationOptions(options));
+    }
 
 export const getGetAccountantTopupRequestsUrl = () => {
 

@@ -618,14 +618,20 @@ router.get("/admin/signup-requests", async (req, res): Promise<void> => {
   res.json(GetSignupRequestsResponse.parse(requests));
 });
 
-router.post("/admin/signup-requests/:id/approve", async (req, res): Promise<void> => {
-  if (!requireAdmin(req, res)) return;
-  const params = ApproveSignupRequestParams.safeParse(req.params);
+async function resolveSignupRequest(
+  req: Request,
+  res: Response,
+  role: "admin" | "accountant",
+  approve: boolean,
+): Promise<void> {
+  if (role === "admin" && !requireAdmin(req, res)) return;
+  const state = await getState();
+  if (role === "accountant" && !requireSession(req, res, state, "accountant")) return;
+  const params = (approve ? ApproveSignupRequestParams : RejectSignupRequestParams).safeParse(req.params);
   if (!params.success) {
     error(res, 400, "معرف الطلب غير صحيح");
     return;
   }
-  const state = await getState();
   const request = state.signupRequests.find(
     (candidate) => candidate.id === params.data.id && candidate.status === "pending",
   );
@@ -633,56 +639,50 @@ router.post("/admin/signup-requests/:id/approve", async (req, res): Promise<void
     error(res, 404, "الطلب غير موجود");
     return;
   }
-  if (findCaptain(state, request.phone)) {
-    error(res, 409, "حساب الكابتن موجود مسبقًا");
-    return;
-  }
-  if (findAccountant(state, request.phone)) {
-    for (const entry of state.ledger) {
-      if (entry.phone === request.phone && !entry.accountType) entry.accountType = "accountant";
+  if (approve) {
+    if (findCaptain(state, request.phone)) {
+      error(res, 409, "حساب الكابتن موجود مسبقًا");
+      return;
     }
-  }
-  const captain = newAccount(
-    {
-      name: request.name,
-      phone: request.phone,
-      email: request.email,
-      password: request.password,
-    },
-    true,
-  );
-  state.captains.unshift(captain);
-  request.status = "approved";
-  addLedger(state, {
-    type: "opening",
-    accountType: "captain",
-    phone: captain.phone,
-    amount: 0,
-    note: "إنشاء حساب بعد الموافقة",
-    linkedPhone: "",
-  });
-  await saveState(state);
-  res.status(201).json(CreateCaptainResponse.parse(publicCaptain(captain)));
-});
-
-router.post("/admin/signup-requests/:id/reject", async (req, res): Promise<void> => {
-  if (!requireAdmin(req, res)) return;
-  const params = RejectSignupRequestParams.safeParse(req.params);
-  if (!params.success) {
-    error(res, 400, "معرف الطلب غير صحيح");
-    return;
-  }
-  const state = await getState();
-  const request = state.signupRequests.find(
-    (candidate) => candidate.id === params.data.id && candidate.status === "pending",
-  );
-  if (!request) {
-    error(res, 404, "الطلب غير موجود");
+    if (findAccountant(state, request.phone)) {
+      for (const entry of state.ledger) {
+        if (entry.phone === request.phone && !entry.accountType) entry.accountType = "accountant";
+      }
+    }
+    const captain = newAccount(
+      {
+        name: request.name,
+        phone: request.phone,
+        email: request.email,
+        password: request.password,
+      },
+      true,
+    );
+    state.captains.unshift(captain);
+    request.status = "approved";
+    addLedger(state, {
+      type: "opening",
+      accountType: "captain",
+      phone: captain.phone,
+      amount: 0,
+      note: "إنشاء حساب بعد الموافقة",
+      linkedPhone: "",
+    });
+    await saveState(state);
+    res.status(201).json(CreateCaptainResponse.parse(publicCaptain(captain)));
     return;
   }
   request.status = "rejected";
   await saveState(state);
   res.json({ ok: true, message: "تم رفض الطلب" });
+}
+
+router.post("/admin/signup-requests/:id/approve", async (req, res): Promise<void> => {
+  await resolveSignupRequest(req, res, "admin", true);
+});
+
+router.post("/admin/signup-requests/:id/reject", async (req, res): Promise<void> => {
+  await resolveSignupRequest(req, res, "admin", false);
 });
 
 function topupRequestView(request: TopupRequest) {
@@ -824,6 +824,14 @@ router.get("/accountant/signup-requests", async (req, res): Promise<void> => {
     .filter((request) => request.status === "pending")
     .map(({ password: _password, status: _status, ...request }) => request);
   res.json(GetSignupRequestsResponse.parse(requests));
+});
+
+router.post("/accountant/signup-requests/:id/approve", async (req, res): Promise<void> => {
+  await resolveSignupRequest(req, res, "accountant", true);
+});
+
+router.post("/accountant/signup-requests/:id/reject", async (req, res): Promise<void> => {
+  await resolveSignupRequest(req, res, "accountant", false);
 });
 
 router.get("/admin/topup-requests", async (req, res): Promise<void> => {

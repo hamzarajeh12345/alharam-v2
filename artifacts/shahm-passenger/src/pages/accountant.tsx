@@ -4,7 +4,9 @@ import {
   getGetAccountantMeQueryKey,
   getGetAccountantSignupRequestsQueryKey,
   getGetAccountantTopupRequestsQueryKey,
+  useAccountantApproveSignupRequest,
   useAccountantApproveTopupRequest,
+  useAccountantRejectSignupRequest,
   useAccountantRejectTopupRequest,
   useAccountantRemoveFromGroup,
   useCreateCommissionEntry,
@@ -41,6 +43,19 @@ export default function Accountant() {
   const signupRequests = useGetAccountantSignupRequests({ query: { queryKey: getGetAccountantSignupRequestsQueryKey(), retry: 1 } });
   const approveTopup = useAccountantApproveTopupRequest();
   const rejectTopup = useAccountantRejectTopupRequest();
+  const approveSignup = useAccountantApproveSignupRequest();
+  const rejectSignup = useAccountantRejectSignupRequest();
+  const resolveSignup = (id: string, approveRequest: boolean) => {
+    const mutation = approveRequest ? approveSignup : rejectSignup;
+    mutation.mutate({ id }, {
+      onSuccess: () => {
+        done(approveRequest ? 'تم قبول انضمام الكابتن' : 'تم رفض طلب الانضمام');
+        signupRequests.refetch();
+        me.refetch();
+      },
+      onError: () => done('تعذر تنفيذ طلب الانضمام'),
+    });
+  };
   const resolveTopup = (request: TopupRequest, approveRequest: boolean) => {
     const mutation = approveRequest ? approveTopup : rejectTopup;
     mutation.mutate({ id: request.id }, {
@@ -148,8 +163,8 @@ export default function Accountant() {
         </Panel>
         <Panel>
           <SectionTitle eyebrow="طلبات الانضمام" title="انضمام كباتن جدد" action={<Button variant="soft" onClick={() => signupRequests.refetch()} disabled={signupRequests.isFetching}><RefreshCw size={16} />{signupRequests.isFetching ? 'جارٍ التحديث...' : 'تحديث'}</Button>} />
-          {signupRequests.isLoading ? <Loading /> : signupRequests.isError ? <div className="flex items-center justify-between gap-4"><p className="font-bold text-destructive">تعذر تحميل طلبات الانضمام.</p><Button variant="soft" onClick={() => signupRequests.refetch()}><RefreshCw size={16} />إعادة المحاولة</Button></div> : signupRequests.data?.length ? <div className="grid gap-3">{signupRequests.data.map((request) => <SignupRow key={request.id} request={request} onApprove={() => {}} onReject={() => {}} disabled />)}</div> : <Empty text="لا توجد طلبات انضمام معلقة" />}
-          <p className="mt-3 text-xs leading-6 text-muted-foreground">الموافقة على طلبات الانضمام من صلاحية الإدارة؛ هنا للمحاسب عرض فقط.</p>
+          {signupRequests.isLoading ? <Loading /> : signupRequests.isError ? <div className="flex items-center justify-between gap-4"><p className="font-bold text-destructive">تعذر تحميل طلبات الانضمام.</p><Button variant="soft" onClick={() => signupRequests.refetch()}><RefreshCw size={16} />إعادة المحاولة</Button></div> : signupRequests.data?.length ? <div className="grid gap-3">{signupRequests.data.map((request) => <SignupRow key={request.id} request={request} onApprove={() => resolveSignup(request.id, true)} onReject={() => resolveSignup(request.id, false)} disabled={approveSignup.isPending || rejectSignup.isPending} />)}</div> : <Empty text="لا توجد طلبات انضمام معلقة" />}
+          <p className="mt-3 text-xs leading-6 text-muted-foreground">يعتمد إنشاء حساب الكابتن على قبول طلب الانضمام؛ يظهر بعدها ضمن قائمة الكباتن.</p>
         </Panel>
         <Panel>
           <SectionTitle eyebrow="تحويل مباشر" title="إرسال رصيد" />

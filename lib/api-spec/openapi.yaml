@@ -465,7 +465,7 @@ paths:
       tags: [accountant]
       security:
         - sessionToken: []
-      summary: List pending captain signup requests for accountants (read-only)
+      summary: List pending captain signup requests for accountants
       responses:
         "200":
           description: Pending signup requests
@@ -477,6 +477,48 @@ paths:
                   $ref: "#/components/schemas/SignupRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
+  /accountant/signup-requests/{id}/approve:
+    post:
+      operationId: accountantApproveSignupRequest
+      tags: [accountant]
+      security:
+        - sessionToken: []
+      summary: Approve a captain signup request
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "201":
+          description: Created captain
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Captain"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /accountant/signup-requests/{id}/reject:
+    post:
+      operationId: accountantRejectSignupRequest
+      tags: [accountant]
+      security:
+        - sessionToken: []
+      summary: Reject a captain signup request
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: Request rejected
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /accountant/topup-requests:
     get:
       operationId: getAccountantTopupRequests

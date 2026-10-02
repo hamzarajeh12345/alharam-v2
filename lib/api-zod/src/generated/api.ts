@@ -587,7 +587,7 @@ export const RejectTopupRequestResponse = zod.object({
 
 
 /**
- * @summary List pending captain signup requests for accountants (read-only)
+ * @summary List pending captain signup requests for accountants
  */
 export const GetAccountantSignupRequestsResponseItem = zod.object({
   "id": zod.string(),
@@ -597,6 +597,47 @@ export const GetAccountantSignupRequestsResponseItem = zod.object({
   "createdAt": zod.string()
 })
 export const GetAccountantSignupRequestsResponse = zod.array(GetAccountantSignupRequestsResponseItem)
+
+
+/**
+ * @summary Approve a captain signup request
+ */
+export const AccountantApproveSignupRequestParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+
+
+
+
+export const AccountantApproveSignupRequestResponse = zod.object({
+  "name": zod.string().min(1),
+  "phone": zod.string().min(1),
+  "email": zod.string().optional()
+}).and(zod.object({
+  "id": zod.string(),
+  "pin": zod.string(),
+  "balance": zod.number(),
+  "removedFromGroup": zod.boolean(),
+  "stats": zod.object({
+  "passengers": zod.number(),
+  "orders": zod.number(),
+  "totalCommission": zod.number()
+})
+}))
+
+
+/**
+ * @summary Reject a captain signup request
+ */
+export const AccountantRejectSignupRequestParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const AccountantRejectSignupRequestResponse = zod.object({
+  "ok": zod.boolean(),
+  "message": zod.string().optional()
+})
 
 
 /**
