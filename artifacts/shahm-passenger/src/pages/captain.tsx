@@ -4,6 +4,7 @@ import {
   getGetCaptainMeQueryKey,
   useCreateTopupRequest,
   useGetCaptainMe,
+  useUploadReceiptImage,
 } from '@workspace/api-client-react';
 import { Shell } from '@/components/shell';
 import {
@@ -14,7 +15,9 @@ import {
 export default function Captain() {
   const me = useGetCaptainMe({ query: { queryKey: getGetCaptainMeQueryKey(), retry: 1 } });
   const topupRequest = useCreateTopupRequest();
+  const uploadImage = useUploadReceiptImage();
   const [topup, setTopup] = useState({ amount: '', note: '', receiptUrl: '' });
+  const [imagePreview, setImagePreview] = useState('');
   const [paymentMethodId, setPaymentMethodId] = useState('');
   const [topupFeedback, setTopupFeedback] = useState('');
   const showTopupFeedback = (text: string) => {
@@ -70,9 +73,39 @@ export default function Captain() {
           {data.paymentMethods.map((method) => <option key={method.id} value={method.id}>{method.name}</option>)}
         </SelectField>
         {selectedPaymentMethod && <div className="rounded-lg border bg-muted/40 p-3 text-sm"><b className="block">{selectedPaymentMethod.name}</b><p className="mt-1 whitespace-pre-line text-muted-foreground">{selectedPaymentMethod.details}</p></div>}
-        <Field label="رابط صورة الوصل (مطلوب)" type="url" value={topup.receiptUrl} onChange={(event) => setTopup({ ...topup, receiptUrl: event.target.value })} placeholder="https://... صورة الحوالة" required />
+        <div className="grid gap-2">
+          <label className="text-xs font-bold text-muted-foreground">صورة الوصل (مطلوبة)</label>
+          <input
+            type="file"
+            accept="image/*"
+            required
+            className="cursor-pointer rounded-xl border bg-card p-2 text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-primary file:px-3 file:py-1.5 file:text-sm file:font-bold file:text-primary-foreground"
+            disabled={uploadImage.isPending}
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              if (!file) return;
+              const reader = new FileReader();
+              reader.onload = () => {
+                const dataUrl = String(reader.result || '');
+                setImagePreview(dataUrl);
+                uploadImage.mutate(
+                  { data: { dataUrl } },
+                  {
+                    onSuccess: (response) => {
+                      setTopup((current) => ({ ...current, receiptUrl: response.url }));
+                      showTopupFeedback('تم رفع صورة الوصل بنجاح');
+                    },
+                    onError: () => showTopupFeedback('تعذر رفع صورة الوصل، جرّب صورة أصغر'),
+                  },
+                );
+              };
+              reader.readAsDataURL(file);
+            }}
+          />
+          {imagePreview && <img src={imagePreview} alt="معاينة الوصل" className="max-h-40 w-auto rounded-xl border object-contain" />}
+        </div>
         <Field label="ملاحظة (اختياري)" value={topup.note} onChange={(event) => setTopup({ ...topup, note: event.target.value })} placeholder="مثال: شحن أسبوعي" />
-        <Button type="submit" disabled={topupRequest.isPending || !selectedPaymentMethod}><CircleDollarSign size={17} />{topupRequest.isPending ? 'جارٍ الإرسال...' : 'إرسال طلب الشحن'}</Button>
+        <Button type="submit" disabled={topupRequest.isPending || uploadImage.isPending || !topup.receiptUrl || !selectedPaymentMethod}><CircleDollarSign size={17} />{uploadImage.isPending ? 'جارٍ رفع الصورة...' : topupRequest.isPending ? 'جارٍ الإرسال...' : 'إرسال طلب الشحن'}</Button>
         <Feedback text={topupFeedback} error={topupFeedback.startsWith('تعذر')} />
       </form>
     </Panel>

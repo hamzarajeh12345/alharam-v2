@@ -702,6 +702,50 @@ function topupRequestView(request: TopupRequest) {
   };
 }
 
+const MAX_RECEIPT_BASE64_LENGTH = 3_500_000; // ~2.6MB image
+const RECEIPT_DATA_URL_PATTERN = /^data:image\/(?:png|jpeg|webp|gif);base64,/iu;
+
+router.post("/captain/topup-requests/receipt", async (req, res): Promise<void> => {
+  const state = await getState();
+  const captain = requireSession(req, res, state, "captain");
+  if (!captain) return;
+  const dataUrl = String((req.body as Record<string, unknown> | undefined)?.dataUrl || "");
+  if (!RECEIPT_DATA_URL_PATTERN.test(dataUrl)) {
+    error(res, 400, "الملف المرفق ليس صورة صالحة (png أو jpg أو webp)");
+    return;
+  }
+  if (dataUrl.length > MAX_RECEIPT_BASE64_LENGTH) {
+    error(res, 413, "حجم الصورة كبير جداً، حاول صورة أصغر من 2.5 ميجابايت");
+    return;
+  }
+  const imageId = createId();
+  await updateStateAtomically((next) => {
+    next.receiptImages = next.receiptImages || {};
+    next.receiptImages[imageId] = dataUrl;
+    return { stored: true as const };
+  });
+  res.status(201).json({ ok: true, url: `/api/receipts/${imageId}` });
+});
+
+router.get("/receipts/:id", async (req, res): Promise<void> => {
+  const state = await getState();
+  const image = state.receiptImages?.[req.params.id];
+  if (!image) {
+    error(res, 404, "الصورة غير موجودة");
+    return;
+  }
+  const match = RECEIPT_DATA_URL_PATTERN.exec(image);
+  if (!match) {
+    error(res, 404, "الصورة غير موجودة");
+    return;
+  }
+  const mimeType = match[0].slice(5, -7); // e.g. image/png
+  const base64 = image.slice(match[0].length);
+  res.setHeader("Content-Type", mimeType);
+  res.setHeader("Cache-Control", "private, max-age=86400");
+  res.send(Buffer.from(base64, "base64"));
+});
+
 router.post("/captain/topup-requests", async (req, res): Promise<void> => {
   const state = await getState();
   const captain = requireSession(req, res, state, "captain");

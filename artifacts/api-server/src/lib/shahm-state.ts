@@ -89,6 +89,7 @@ export type ShahmState = {
   inventoryConfirmations: InventoryConfirmation[];
   sessions: Record<string, { phone: string; role: "captain" | "accountant"; createdAt: string }>;
   topupRequests: TopupRequest[];
+  receiptImages?: Record<string, string>;
 };
 export type TopupRequest = {
   id: string;
@@ -200,6 +201,13 @@ function normalizeState(value: unknown): ShahmState {
     inventoryConfirmations: Array.isArray(stored.inventoryConfirmations) ? stored.inventoryConfirmations : [],
     sessions: stored.sessions && typeof stored.sessions === "object" ? stored.sessions : {},
     topupRequests: Array.isArray(stored.topupRequests) ? stored.topupRequests : [],
+    receiptImages: stored.receiptImages && typeof stored.receiptImages === "object"
+      ? Object.fromEntries(
+          Object.entries(stored.receiptImages)
+            .filter(([id, value]) => typeof id === "string" && typeof value === "string" && value.startsWith("data:image/"))
+            .slice(0, 500),
+        )
+      : {},
   };
 }
 

@@ -112,8 +112,8 @@ app.use(cors({
   allowedHeaders: ["Content-Type", "Authorization", "X-Admin-Key", "X-Token"],
   maxAge: 600,
 }));
-app.use(express.json({ limit: "64kb" }));
-app.use(express.urlencoded({ extended: false, limit: "64kb", parameterLimit: 50 }));
+app.use(express.json({ limit: "5mb" }));
+app.use(express.urlencoded({ extended: false, limit: "5mb", parameterLimit: 50 }));
 
 app.use("/api", rateLimit(300, 60_000));
 app.use("/api/captain/login", rateLimit(10, 15 * 60_000));
