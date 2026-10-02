@@ -33,6 +33,7 @@ function Router() {
         <Route path="/admin">{() => <AccessGuard role="admin"><Admin /></AccessGuard>}</Route>
         <Route path="/accountant">{() => <AccessGuard role="accountant"><Accountant /></AccessGuard>}</Route>
         <Route path="/captain/login">{() => <RoleLogin role="captain" />}</Route>
+        <Route path="/captain">{() => <AccessGuard role="captain"><Captain /></AccessGuard>}</Route>
         <Route component={NotFound} />
       </Switch>
     )}

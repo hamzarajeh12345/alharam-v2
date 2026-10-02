@@ -128,14 +128,8 @@ app.use("/api", (req, res, next) => {
     (path === "/signup" && req.method === "POST") ||
     (path === "/captain/login" && req.method === "POST") ||
     (path === "/captain/me" && req.method === "GET");
-  const staffOnlyRoute =
-    path === "/signup" ||
-    path.startsWith("/captain/");
 
-  if (
-    (portalMode === "captain" && !captainOnlyRoute) ||
-    (portalMode === "staff" && staffOnlyRoute)
-  ) {
+  if (portalMode === "captain" && !captainOnlyRoute) {
     res.status(404).json({ error: "Not found" });
     return;
   }
@@ -161,7 +155,9 @@ app.use((req, res, next) => {
     path === "/admin" ||
     path.startsWith("/admin/") ||
     path === "/accountant" ||
-    path.startsWith("/accountant/");
+    path.startsWith("/accountant/") ||
+    path === "/captain" ||
+    path.startsWith("/captain/");
   if (
     (portalMode === "captain" && !captainOnlyPath) ||
     (portalMode === "staff" && !staffOnlyPath)
