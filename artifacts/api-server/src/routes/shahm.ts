@@ -760,11 +760,15 @@ router.post("/captain/topup-requests", async (req, res): Promise<void> => {
     error(res, 400, "طريقة الدفع غير متاحة حاليًا");
     return;
   }
-  const receiptUrl = String((parsed.data as { receiptUrl?: string }).receiptUrl || "").trim();
-  if (!/^https?:\/\//iu.test(receiptUrl)) {
+  const submittedReceiptUrl = String((parsed.data as { receiptUrl?: string }).receiptUrl || "").trim();
+  const isInternalReceiptPath = /^\/api\/receipts\/[a-z0-9_-]+$/iu.test(submittedReceiptUrl);
+  if (!isInternalReceiptPath && !/^https?:\/\//iu.test(submittedReceiptUrl)) {
     error(res, 400, "أرفق صورة الوصل (رابط صحيح) قبل إرسال الطلب");
     return;
   }
+  const receiptUrl = isInternalReceiptPath
+    ? new URL(submittedReceiptUrl, `${req.protocol}://${req.get("host")}`).toString()
+    : submittedReceiptUrl;
   const request: TopupRequest = {
     id: createId(),
     name: captain.name,
