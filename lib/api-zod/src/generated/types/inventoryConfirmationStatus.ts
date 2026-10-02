@@ -15,4 +15,5 @@ export const InventoryConfirmationStatus = {
   settled: 'settled',
   rejecting: 'rejecting',
   rejected: 'rejected',
+  reversed: 'reversed',
 } as const;

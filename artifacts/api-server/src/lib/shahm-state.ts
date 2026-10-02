@@ -37,7 +37,7 @@ export type InventoryConfirmation = {
   category: CommissionCategory;
   price: number;
   commission: number;
-  status: "pending" | "settling" | "settled" | "rejecting" | "rejected";
+  status: "pending" | "settling" | "settled" | "rejecting" | "rejected" | "reversed";
   deleteCompleted: boolean;
   notificationCompleted: boolean;
   rejectionMessage: string;
@@ -61,6 +61,7 @@ export type LedgerEntry = {
   category?: CommissionCategory;
   quantity?: number;
   price?: number;
+  commissionReferenceId?: string;
 };
 export type ShahmState = {
   settings: {
@@ -322,6 +323,7 @@ export function recordCommission(
   category: CommissionCategory,
   price: number,
   source: "automatic" | "manual",
+  referenceId?: string,
 ): number {
   if (consumer.phone === producer.phone) {
     throw new Error("المستهلك والمنتج يجب أن يكونا رقمين مختلفين");
@@ -352,6 +354,7 @@ export function recordCommission(
     category,
     quantity,
     price: money(price),
+    ...(referenceId ? { commissionReferenceId: referenceId } : {}),
   });
   addLedger(state, {
     type: "production",
@@ -363,9 +366,88 @@ export function recordCommission(
     category,
     quantity,
     price: money(price),
+    ...(referenceId ? { commissionReferenceId: referenceId } : {}),
   });
   if (consumer.balance <= 0) consumer.removedFromGroup = true;
   return amount;
+}
+
+export function reverseCommission(
+  state: ShahmState,
+  referenceId: string,
+  consumer: Account,
+  producer: Account,
+  category: CommissionCategory,
+  price: number,
+): boolean {
+  if (state.ledger.some((entry) =>
+    entry.commissionReferenceId === referenceId && entry.type === "commissionReversal",
+  )) {
+    return false;
+  }
+  const consumerEntry = state.ledger.find((entry) =>
+    entry.commissionReferenceId === referenceId &&
+    entry.type === "consumption" &&
+    entry.phone === consumer.phone &&
+    entry.linkedPhone === producer.phone,
+  );
+  const producerEntry = state.ledger.find((entry) =>
+    entry.commissionReferenceId === referenceId &&
+    entry.type === "production" &&
+    entry.phone === producer.phone &&
+    entry.linkedPhone === consumer.phone,
+  );
+  if (
+    !consumerEntry ||
+    !producerEntry ||
+    consumerEntry.amount >= 0 ||
+    producerEntry.amount <= 0 ||
+    money(-consumerEntry.amount) !== money(producerEntry.amount) ||
+    consumerEntry.category !== category ||
+    producerEntry.category !== category ||
+    money(consumerEntry.price) !== money(price) ||
+    money(producerEntry.price) !== money(price)
+  ) {
+    return false;
+  }
+
+  const amount = money(producerEntry.amount);
+  const quantity = roundedCommissionQuantity(price);
+  consumer.balance = money(consumer.balance + amount);
+  producer.balance = money(producer.balance - amount);
+  consumer.stats = normalizeStats(consumer.stats);
+  producer.stats = normalizeStats(producer.stats);
+  consumer.stats[category] = money(consumer.stats[category] - quantity);
+  producer.stats[category] = money(producer.stats[category] - quantity);
+  consumer.stats.totalCommission = money(consumer.stats.totalCommission - amount);
+  producer.stats.totalCommission = money(producer.stats.totalCommission - amount);
+
+  const note = `عكس عمولة جرد ${category === "passengers" ? "برايفت" : "أوردر"} — التأكيد ${referenceId}`;
+  addLedger(state, {
+    type: "commissionReversal",
+    accountType: "captain",
+    phone: consumer.phone,
+    amount,
+    note,
+    linkedPhone: producer.phone,
+    category,
+    quantity: -quantity,
+    price: money(price),
+    commissionReferenceId: referenceId,
+  });
+  addLedger(state, {
+    type: "commissionReversal",
+    accountType: "captain",
+    phone: producer.phone,
+    amount: -amount,
+    note,
+    linkedPhone: consumer.phone,
+    category,
+    quantity: -quantity,
+    price: money(price),
+    commissionReferenceId: referenceId,
+  });
+  return true;
 }
 
 export async function chargeGroupFloorFee(weekKey: string): Promise<boolean> {

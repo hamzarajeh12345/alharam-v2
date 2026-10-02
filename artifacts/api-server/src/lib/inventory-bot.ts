@@ -1,5 +1,5 @@
 import { logger } from "./logger";
-import { commissionFor, getState, normalizePhone, recordCommission, updateStateAtomically } from "./shahm-state";
+import { commissionFor, getState, normalizePhone, recordCommission, reverseCommission, updateStateAtomically } from "./shahm-state";
 import {
   deleteGreenApiMessage,
   getGreenApiMessage,
@@ -161,6 +161,14 @@ async function announceUncountedCommission(
   }
 }
 
+async function announceCommissionReversed(chatId: string, messageId: string): Promise<void> {
+  try {
+    await sendGreenApiMessage(chatId, "↩️ تم عكس العمولة بناءً على علامة ❌ من صاحب الطلب.", messageId);
+  } catch (err) {
+    logger.warn({ err, messageId }, "Could not announce the inventory commission reversal");
+  }
+}
+
 async function deleteWithRetry(chatId: string, messageId: string, attempts = 5): Promise<boolean> {
   // Do not wait for the diagnostic admin lookup before deleting a violating
   // message. GREEN-API's delete request should be sent as soon as the webhook
@@ -283,14 +291,34 @@ async function handleGreenApiWebhook(payload: unknown): Promise<void> {
 
   if (messageType === "reactionMessage") {
     const reaction = object(messageData.extendedTextMessageData) || object(messageData.reactionMessageData);
-    const emoji = stringValue(reaction?.text);
+    const emoji = stringValue(reaction?.text).replace(/[\uFE0E\uFE0F]/g, "");
     const targetId = getQuotedMessageId(messageData) || stringValue(reaction?.stanzaId) || stringValue(reaction?.idMessage);
-    if (!["👍", "👍🏻"].includes(emoji) || !targetId) return;
+    const isApproval = ["👍", "👍🏻"].includes(emoji);
+    const isReversal = ["❌", "❎", "✖", "✗"].includes(emoji);
+    if ((!isApproval && !isReversal) || !targetId) return;
     const result = await updateStateAtomically((current) => {
-      const confirmation = current.inventoryConfirmations.find((entry) => entry.messageId === targetId && entry.status === "pending");
+      const confirmation = current.inventoryConfirmations.find((entry) =>
+        entry.messageId === targetId &&
+        (isApproval ? entry.status === "pending" : entry.status === "settled") &&
+        normalizePhone(entry.producerPhone) === senderPhone,
+      );
       if (!confirmation || normalizePhone(confirmation.producerPhone) !== senderPhone) return "ignored" as const;
       const consumer = findCaptainByNormalizedPhone(current, confirmation.consumerPhone);
       const producer = findCaptainByNormalizedPhone(current, confirmation.producerPhone);
+      if (isReversal) {
+        if (!consumer || !producer) return "reversal-unavailable" as const;
+        const reversed = reverseCommission(
+          current,
+          confirmation.messageId,
+          consumer,
+          producer,
+          confirmation.category,
+          confirmation.price,
+        );
+        if (!reversed) return "reversal-unavailable" as const;
+        confirmation.status = "reversed";
+        return "reversed" as const;
+      }
       const commission = commissionFor(current, confirmation.category, confirmation.price);
       confirmation.commission = commission;
       if (!consumer || !producer) {
@@ -311,11 +339,19 @@ async function handleGreenApiWebhook(payload: unknown): Promise<void> {
           commission,
         };
       }
-      recordCommission(current, consumer, producer, confirmation.category, confirmation.price, "automatic");
+      recordCommission(current, consumer, producer, confirmation.category, confirmation.price, "automatic", confirmation.messageId);
       confirmation.status = "settled";
       return "settled" as const;
     });
     logger.info({ result, targetId }, "Processed inventory confirmation reaction");
+    if (result === "reversed") {
+      await announceCommissionReversed(chatId, targetId);
+    } else if (result === "reversal-unavailable") {
+      logger.warn({ targetId, senderPhone }, "Could not reverse inventory commission because its ledger pair was unavailable");
+      await sendGreenApiMessage(chatId, "⚠️ تعذّر عكس العمولة تلقائيًا؛ يرجى مراجعة الإدارة.", targetId).catch((err) => {
+        logger.warn({ err, targetId }, "Could not announce the failed inventory commission reversal");
+      });
+    }
     if (typeof result === "object" && result.rejected) {
       const confirmation = state.inventoryConfirmations.find((entry) => entry.messageId === targetId);
       if (result.balance !== null && result.balance < MINIMUM_GROUP_BALANCE && confirmation) {

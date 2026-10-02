@@ -960,7 +960,7 @@ components:
         commission: { type: number }
         status:
           type: string
-          enum: [pending, settling, settled, rejecting, rejected]
+          enum: [pending, settling, settled, rejecting, rejected, reversed]
         createdAt: { type: string }
       required: [messageId, requestMessageId, consumerPhone, producerPhone, category, price, commission, status, createdAt]
     AdminInventoryResponse:

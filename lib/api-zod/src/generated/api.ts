@@ -242,7 +242,7 @@ export const GetAdminInventoryResponse = zod.object({
   "category": zod.enum(['passengers', 'orders']),
   "price": zod.number(),
   "commission": zod.number(),
-  "status": zod.enum(['pending', 'settling', 'settled', 'rejecting', 'rejected']),
+  "status": zod.enum(['pending', 'settling', 'settled', 'rejecting', 'rejected', 'reversed']),
   "createdAt": zod.string()
 }))
 })
