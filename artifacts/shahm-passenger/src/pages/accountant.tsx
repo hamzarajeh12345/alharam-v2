@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { ArrowUpRight, BarChart3, CircleDollarSign, Plus, RefreshCw, Users } from 'lucide-react';
 import {
   getGetAccountantMeQueryKey,
+  getGetAccountantSignupRequestsQueryKey,
   getGetAccountantTopupRequestsQueryKey,
   useAccountantApproveTopupRequest,
   useAccountantRejectTopupRequest,
