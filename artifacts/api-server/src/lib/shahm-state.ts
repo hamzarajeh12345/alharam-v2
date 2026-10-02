@@ -32,6 +32,7 @@ export type InventoryRequest = {
 export type InventoryConfirmation = {
   messageId: string;
   requestMessageId: string;
+  settlementId?: string;
   consumerPhone: string;
   producerPhone: string;
   category: CommissionCategory;
@@ -372,7 +373,7 @@ export function recordCommission(
   return amount;
 }
 
-export function reverseCommission(
+export function canReverseCommission(
   state: ShahmState,
   referenceId: string,
   consumer: Account,
@@ -410,7 +411,25 @@ export function reverseCommission(
   ) {
     return false;
   }
+  return true;
+}
 
+export function reverseCommission(
+  state: ShahmState,
+  referenceId: string,
+  consumer: Account,
+  producer: Account,
+  category: CommissionCategory,
+  price: number,
+): boolean {
+  if (!canReverseCommission(state, referenceId, consumer, producer, category, price)) return false;
+  const producerEntry = state.ledger.find((entry) =>
+    entry.commissionReferenceId === referenceId &&
+    entry.type === "production" &&
+    entry.phone === producer.phone &&
+    entry.linkedPhone === consumer.phone,
+  );
+  if (!producerEntry) return false;
   const amount = money(producerEntry.amount);
   const quantity = roundedCommissionQuantity(price);
   consumer.balance = money(consumer.balance + amount);

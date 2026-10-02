@@ -1,5 +1,5 @@
 import { logger } from "./logger";
-import { commissionFor, getState, normalizePhone, recordCommission, reverseCommission, updateStateAtomically } from "./shahm-state";
+import { canReverseCommission, commissionFor, createId, getState, normalizePhone, recordCommission, reverseCommission, updateStateAtomically } from "./shahm-state";
 import {
   deleteGreenApiMessage,
   getGreenApiMessage,
@@ -161,9 +161,13 @@ async function announceUncountedCommission(
   }
 }
 
-async function announceCommissionReversed(chatId: string, messageId: string): Promise<void> {
+async function announceCommissionReversed(
+  chatId: string,
+  messageId: string,
+  reason = "بناءً على علامة ❌ من صاحب الطلب",
+): Promise<void> {
   try {
-    await sendGreenApiMessage(chatId, "↩️ تم عكس العمولة بناءً على علامة ❌ من صاحب الطلب.", messageId);
+    await sendGreenApiMessage(chatId, `↩️ تم عكس العمولة ${reason}.`, messageId);
   } catch (err) {
     logger.warn({ err, messageId }, "Could not announce the inventory commission reversal");
   }
@@ -299,7 +303,7 @@ async function handleGreenApiWebhook(payload: unknown): Promise<void> {
     const result = await updateStateAtomically((current) => {
       const confirmation = current.inventoryConfirmations.find((entry) =>
         entry.messageId === targetId &&
-        (isApproval ? entry.status === "pending" : entry.status === "settled") &&
+        (isApproval ? entry.status === "pending" || entry.status === "reversed" : entry.status === "settled") &&
         normalizePhone(entry.producerPhone) === senderPhone,
       );
       if (!confirmation || normalizePhone(confirmation.producerPhone) !== senderPhone) return "ignored" as const;
@@ -309,7 +313,7 @@ async function handleGreenApiWebhook(payload: unknown): Promise<void> {
         if (!consumer || !producer) return "reversal-unavailable" as const;
         const reversed = reverseCommission(
           current,
-          confirmation.messageId,
+          confirmation.settlementId || confirmation.messageId,
           consumer,
           producer,
           confirmation.category,
@@ -319,12 +323,52 @@ async function handleGreenApiWebhook(payload: unknown): Promise<void> {
         confirmation.status = "reversed";
         return "reversed" as const;
       }
+      const previousSettlements = current.inventoryConfirmations.filter((entry) =>
+        entry.requestMessageId === confirmation.requestMessageId &&
+        entry.messageId !== confirmation.messageId &&
+        entry.status === "settled",
+      );
+      const previousSettlementAccounts = previousSettlements.map((previous) => ({
+        confirmation: previous,
+        consumer: findCaptainByNormalizedPhone(current, previous.consumerPhone),
+        producer: findCaptainByNormalizedPhone(current, previous.producerPhone),
+      }));
+      if (
+        previousSettlementAccounts.some(({ confirmation: previous, consumer: previousConsumer, producer: previousProducer }) =>
+          !previousConsumer ||
+          !previousProducer ||
+          !canReverseCommission(
+          current,
+          previous.settlementId || previous.messageId,
+          previousConsumer,
+          previousProducer,
+          previous.category,
+          previous.price,
+          )
+        )
+      ) {
+        return "reversal-unavailable" as const;
+      }
+      for (const { confirmation: previous, consumer: previousConsumer, producer: previousProducer } of previousSettlementAccounts) {
+        if (!previousConsumer || !previousProducer || !reverseCommission(
+          current,
+          previous.settlementId || previous.messageId,
+          previousConsumer,
+          previousProducer,
+          previous.category,
+          previous.price,
+        )) {
+          return "reversal-unavailable" as const;
+        }
+        previous.status = "reversed";
+      }
       const commission = commissionFor(current, confirmation.category, confirmation.price);
       confirmation.commission = commission;
       if (!consumer || !producer) {
         confirmation.status = "rejected";
         return {
           rejected: true as const,
+          previousMessageIds: previousSettlements.map((entry) => entry.messageId),
           consumerPhone: confirmation.consumerPhone,
           balance: consumer?.balance ?? null,
           commission,
@@ -334,16 +378,31 @@ async function handleGreenApiWebhook(payload: unknown): Promise<void> {
         confirmation.status = "rejected";
         return {
           rejected: true as const,
+          previousMessageIds: previousSettlements.map((entry) => entry.messageId),
           consumerPhone: confirmation.consumerPhone,
           balance: consumer.balance,
           commission,
         };
       }
-      recordCommission(current, consumer, producer, confirmation.category, confirmation.price, "automatic", confirmation.messageId);
+      const settlementId = createId();
+      recordCommission(current, consumer, producer, confirmation.category, confirmation.price, "automatic", settlementId);
+      confirmation.settlementId = settlementId;
       confirmation.status = "settled";
-      return "settled" as const;
+      return {
+        settled: true as const,
+        previousMessageIds: previousSettlements.map((entry) => entry.messageId),
+      };
     });
     logger.info({ result, targetId }, "Processed inventory confirmation reaction");
+    if (typeof result === "object" && "previousMessageIds" in result) {
+      for (const previousMessageId of result.previousMessageIds) {
+        await announceCommissionReversed(
+          chatId,
+          previousMessageId,
+          "لأن اللايك انتقل لتأكيد آخر من صاحب الطلب",
+        );
+      }
+    }
     if (result === "reversed") {
       await announceCommissionReversed(chatId, targetId);
     } else if (result === "reversal-unavailable") {
@@ -352,7 +411,7 @@ async function handleGreenApiWebhook(payload: unknown): Promise<void> {
         logger.warn({ err, targetId }, "Could not announce the failed inventory commission reversal");
       });
     }
-    if (typeof result === "object" && result.rejected) {
+    if (typeof result === "object" && "rejected" in result && result.rejected) {
       const confirmation = state.inventoryConfirmations.find((entry) => entry.messageId === targetId);
       if (result.balance !== null && result.balance < MINIMUM_GROUP_BALANCE && confirmation) {
         await deleteWithRetry(chatId, confirmation.messageId, 3);
