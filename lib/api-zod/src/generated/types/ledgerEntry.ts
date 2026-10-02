@@ -5,12 +5,14 @@
  * Captain wallets, commissions, and WhatsApp group inventory management
  * OpenAPI spec version: 0.1.0
  */
+import type { LedgerEntryAccountType } from './ledgerEntryAccountType';
 import type { LedgerEntryCategory } from './ledgerEntryCategory';
 
 export interface LedgerEntry {
   id: string;
   type: string;
   phone: string;
+  accountType?: LedgerEntryAccountType;
   amount: number;
   note: string;
   linkedPhone: string;

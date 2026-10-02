@@ -5,6 +5,7 @@
  * Captain wallets, commissions, and WhatsApp group inventory management
  * OpenAPI spec version: 0.1.0
  */
+import type { PaymentMethod } from './paymentMethod';
 
 export interface Settings {
   groupId: string;
@@ -13,6 +14,6 @@ export interface Settings {
   passengerCommission: number;
   orderCommission: number;
   groupFloorFee: number;
-  groupWalletBalance: number;
   lastGroupFloorChargeWeek: string;
+  paymentMethods: PaymentMethod[];
 }

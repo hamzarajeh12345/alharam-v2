@@ -272,24 +272,6 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/BalanceResponse"
-  /admin/group-wallet/topup:
-    post:
-      operationId: topUpGroupWallet
-      tags: [admin]
-      summary: Add credit to the group wallet
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/GroupWalletTopUpInput"
-      responses:
-        "200":
-          description: Updated group wallet balance
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/BalanceResponse"
   /admin/bot/status:
     get:
       operationId: getBotStatus
@@ -318,7 +300,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/PhoneInput"
+              $ref: "#/components/schemas/DeleteAccountInput"
       responses:
         "200":
           description: Account deleted
@@ -376,6 +358,128 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/SignupRequest"
+  /captain/topup-requests:
+    post:
+      operationId: createTopupRequest
+      tags: [captain]
+      security:
+        - sessionToken: []
+      summary: Submit a wallet top-up request to the admin room
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TopupRequestInput"
+      responses:
+        "201":
+          description: Top-up request submitted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /admin/topup-requests:
+    get:
+      operationId: getTopupRequests
+      tags: [admin]
+      summary: List pending wallet top-up requests
+      responses:
+        "200":
+          description: Pending top-up requests
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/TopupRequest"
+  /admin/topup-requests/{id}/approve:
+    post:
+      operationId: approveTopupRequest
+      tags: [admin]
+      summary: Approve a top-up request and credit the wallet
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: Request approved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BalanceResponse"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /admin/topup-requests/{id}/reject:
+    post:
+      operationId: rejectTopupRequest
+      tags: [admin]
+      summary: Reject a top-up request
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: Request rejected
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /accountant/topup-requests:
+    get:
+      operationId: getAccountantTopupRequests
+      tags: [accountant]
+      security:
+        - sessionToken: []
+      summary: List pending wallet top-up requests for accountants
+      responses:
+        "200":
+          description: Pending top-up requests
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/TopupRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /accountant/topup-requests/{id}/approve:
+    post:
+      operationId: accountantApproveTopupRequest
+      tags: [accountant]
+      security:
+        - sessionToken: []
+      summary: Approve a top-up request from the accountant wallet
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: Request approved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BalanceResponse"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /accountant/topup-requests/{id}/reject:
+    post:
+      operationId: accountantRejectTopupRequest
+      tags: [accountant]
+      security:
+        - sessionToken: []
+      summary: Reject a top-up request
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: Request rejected
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /admin/signup-requests/{id}/approve:
     post:
       operationId: approveSignupRequest
@@ -490,6 +594,12 @@ components:
             $ref: "#/components/schemas/Error"
     Unauthorized:
       description: Not authenticated
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    NotFound:
+      description: Not found
       content:
         application/json:
           schema:
@@ -632,7 +742,11 @@ components:
               type: array
               items:
                 $ref: "#/components/schemas/LedgerEntry"
-      required: [stats, ledger]
+            paymentMethods:
+              type: array
+              items:
+                $ref: "#/components/schemas/CaptainPaymentMethod"
+      required: [stats, ledger, paymentMethods]
     AccountantProfile:
       allOf:
         - $ref: "#/components/schemas/ProfileAccount"
@@ -648,7 +762,12 @@ components:
                 passengers: { type: number }
                 orders: { type: number }
               required: [passengers, orders]
-      required: [captains, totals]
+            ledger:
+              type: array
+              items:
+                $ref: "#/components/schemas/LedgerEntry"
+            weeklyTopupOutflow: { type: number }
+      required: [captains, totals, ledger, weeklyTopupOutflow]
     CaptainSummary:
       type: object
       properties:
@@ -672,6 +791,9 @@ components:
         id: { type: string }
         type: { type: string }
         phone: { type: string }
+        accountType:
+          type: string
+          enum: [captain, accountant]
         amount: { type: number }
         note: { type: string }
         linkedPhone: { type: string }
@@ -713,9 +835,12 @@ components:
         passengerCommission: { type: number }
         orderCommission: { type: number }
         groupFloorFee: { type: number }
-        groupWalletBalance: { type: number }
         lastGroupFloorChargeWeek: { type: string }
-      required: [groupId, groupLink, whatsappNumber, passengerCommission, orderCommission, groupFloorFee, groupWalletBalance, lastGroupFloorChargeWeek]
+        paymentMethods:
+          type: array
+          items:
+            $ref: "#/components/schemas/PaymentMethod"
+      required: [groupId, groupLink, whatsappNumber, passengerCommission, orderCommission, groupFloorFee, lastGroupFloorChargeWeek, paymentMethods]
     SettingsInput:
       type: object
       properties:
@@ -725,22 +850,32 @@ components:
         passengerCommission: { type: number }
         orderCommission: { type: number }
         groupFloorFee: { type: number, minimum: 0 }
+        paymentMethods:
+          type: array
+          items:
+            $ref: "#/components/schemas/PaymentMethod"
     MoneyInput:
       type: object
       properties:
         phone: { type: string, minLength: 1 }
         amount: { type: number, exclusiveMinimum: 0 }
+        accountType:
+          type: string
+          enum: [captain, accountant]
       required: [phone, amount]
+    DeleteAccountInput:
+      type: object
+      properties:
+        phone: { type: string, minLength: 1 }
+        accountType:
+          type: string
+          enum: [captain, accountant]
+      required: [phone]
     PhoneInput:
       type: object
       properties:
         phone: { type: string, minLength: 1 }
       required: [phone]
-    GroupWalletTopUpInput:
-      type: object
-      properties:
-        amount: { type: number, exclusiveMinimum: 0 }
-      required: [amount]
     BotStatus:
       type: object
       properties:
@@ -819,3 +954,42 @@ components:
         email: { type: string }
         createdAt: { type: string }
       required: [id, name, phone, email, createdAt]
+    TopupRequestInput:
+      type: object
+      properties:
+        amount: { type: number, exclusiveMinimum: 0 }
+        note: { type: string }
+        paymentMethodId: { type: string, minLength: 1 }
+        receiptUrl: { type: string, minLength: 1 }
+      required: [amount, paymentMethodId, receiptUrl]
+    TopupRequest:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        phone: { type: string }
+        amount: { type: number }
+        note: { type: string }
+        paymentMethodName: { type: string }
+        paymentMethodDetails: { type: string }
+        receiptUrl: { type: string, minLength: 1 }
+        status: { type: string, enum: [pending, approved, rejected] }
+        createdAt: { type: string }
+      required: [id, name, phone, amount, paymentMethodName, paymentMethodDetails, status, createdAt]
+    PaymentMethod:
+      type: object
+      properties:
+        id: { type: string, minLength: 1 }
+        name: { type: string, minLength: 1 }
+        details: { type: string, minLength: 1 }
+        whatsappNumbers:
+          type: array
+          items: { type: string, minLength: 1 }
+      required: [id, name, details, whatsappNumbers]
+    CaptainPaymentMethod:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        details: { type: string }
+      required: [id, name, details]

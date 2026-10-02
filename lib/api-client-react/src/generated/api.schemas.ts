@@ -78,6 +78,14 @@ export interface ProfileAccount {
   removedFromGroup: boolean;
 }
 
+export type LedgerEntryAccountType = typeof LedgerEntryAccountType[keyof typeof LedgerEntryAccountType];
+
+
+export const LedgerEntryAccountType = {
+  captain: 'captain',
+  accountant: 'accountant',
+} as const;
+
 export type LedgerEntryCategory = typeof LedgerEntryCategory[keyof typeof LedgerEntryCategory];
 
 
@@ -90,6 +98,7 @@ export interface LedgerEntry {
   id: string;
   type: string;
   phone: string;
+  accountType?: LedgerEntryAccountType;
   amount: number;
   note: string;
   linkedPhone: string;
@@ -99,9 +108,16 @@ export interface LedgerEntry {
   price?: number;
 }
 
+export interface CaptainPaymentMethod {
+  id: string;
+  name: string;
+  details: string;
+}
+
 export type CaptainProfile = ProfileAccount & {
   stats: Stats;
   ledger: LedgerEntry[];
+  paymentMethods: CaptainPaymentMethod[];
 };
 
 export type AccountantProfileTotals = {
@@ -119,6 +135,8 @@ export interface CaptainSummary {
 export type AccountantProfile = ProfileAccount & {
   captains: CaptainSummary[];
   totals: AccountantProfileTotals;
+  ledger: LedgerEntry[];
+  weeklyTopupOutflow: number;
 };
 
 export interface LoginResponse {
@@ -145,6 +163,17 @@ export interface AdminAccountsResponse {
   commissions: AdminAccountsResponseCommissions;
 }
 
+export interface PaymentMethod {
+  /** @minLength 1 */
+  id: string;
+  /** @minLength 1 */
+  name: string;
+  /** @minLength 1 */
+  details: string;
+  /** @items.minLength 1 */
+  whatsappNumbers: string[];
+}
+
 export interface Settings {
   groupId: string;
   groupLink: string;
@@ -152,8 +181,8 @@ export interface Settings {
   passengerCommission: number;
   orderCommission: number;
   groupFloorFee: number;
-  groupWalletBalance: number;
   lastGroupFloorChargeWeek: string;
+  paymentMethods: PaymentMethod[];
 }
 
 export interface SettingsInput {
@@ -164,23 +193,42 @@ export interface SettingsInput {
   orderCommission?: number;
   /** @minimum 0 */
   groupFloorFee?: number;
+  paymentMethods?: PaymentMethod[];
 }
+
+export type MoneyInputAccountType = typeof MoneyInputAccountType[keyof typeof MoneyInputAccountType];
+
+
+export const MoneyInputAccountType = {
+  captain: 'captain',
+  accountant: 'accountant',
+} as const;
 
 export interface MoneyInput {
   /** @minLength 1 */
   phone: string;
   /** @exclusiveMinimum 0 */
   amount: number;
+  accountType?: MoneyInputAccountType;
+}
+
+export type DeleteAccountInputAccountType = typeof DeleteAccountInputAccountType[keyof typeof DeleteAccountInputAccountType];
+
+
+export const DeleteAccountInputAccountType = {
+  captain: 'captain',
+  accountant: 'accountant',
+} as const;
+
+export interface DeleteAccountInput {
+  /** @minLength 1 */
+  phone: string;
+  accountType?: DeleteAccountInputAccountType;
 }
 
 export interface PhoneInput {
   /** @minLength 1 */
   phone: string;
-}
-
-export interface GroupWalletTopUpInput {
-  /** @exclusiveMinimum 0 */
-  amount: number;
 }
 
 export interface BotStatus {
@@ -279,6 +327,35 @@ export interface SignupRequest {
   createdAt: string;
 }
 
+export interface TopupRequestInput {
+  /** @exclusiveMinimum 0 */
+  amount: number;
+  note?: string;
+  /** @minLength 1 */
+  paymentMethodId: string;
+}
+
+export type TopupRequestStatus = typeof TopupRequestStatus[keyof typeof TopupRequestStatus];
+
+
+export const TopupRequestStatus = {
+  pending: 'pending',
+  approved: 'approved',
+  rejected: 'rejected',
+} as const;
+
+export interface TopupRequest {
+  id: string;
+  name: string;
+  phone: string;
+  amount: number;
+  note?: string;
+  paymentMethodName: string;
+  paymentMethodDetails: string;
+  status: TopupRequestStatus;
+  createdAt: string;
+}
+
 /**
  * Invalid request
  */
@@ -288,6 +365,11 @@ export type BadRequestResponse = Error;
  * Not authenticated
  */
 export type UnauthorizedResponse = Error;
+
+/**
+ * Not found
+ */
+export type NotFoundResponse = Error;
 
 /**
  * Conflicting record

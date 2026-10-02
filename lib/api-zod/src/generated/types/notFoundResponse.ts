@@ -5,8 +5,9 @@
  * Captain wallets, commissions, and WhatsApp group inventory management
  * OpenAPI spec version: 0.1.0
  */
+import type { Error } from './error';
 
-export interface GroupWalletTopUpInput {
-  /** @exclusiveMinimum 0 */
-  amount: number;
-}
+/**
+ * Not found
+ */
+export type NotFoundResponse = Error;

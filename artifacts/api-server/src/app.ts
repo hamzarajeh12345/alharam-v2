@@ -77,6 +77,17 @@ app.use((_req, res, next) => {
   res.setHeader("X-Frame-Options", "DENY");
   res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
   res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+const pathname = _req.path;
+  const isPrivatePath =
+    pathname === "/admin" || pathname.startsWith("/admin/") ||
+    pathname === "/accountant" || pathname.startsWith("/accountant/") ||
+    pathname.startsWith("/api/admin/") || pathname.startsWith("/api/accountant/");
+  if (isPrivatePath) {
+    res.setHeader("X-Robots-Tag", "noindex, nofollow, noarchive, nosnippet");
+    res.setHeader("Cache-Control", "no-store, private");
+  } else if (pathname.startsWith("/api/")) {
+    res.setHeader("Cache-Control", "no-store");
+  }
   if (process.env.NODE_ENV === "production") {
     res.setHeader("Strict-Transport-Security", "max-age=31536000");
     res.setHeader(
@@ -113,16 +124,18 @@ app.use("/api/admin", rateLimit(120, 15 * 60_000));
 app.use("/api", (req, res, next) => {
   const path = req.path;
   const captainOnlyRoute =
+    (path === "/green-api/webhook" && req.method === "POST") ||
     (path === "/healthz" && req.method === "GET") ||
     (path === "/signup" && req.method === "POST") ||
     (path === "/captain/login" && req.method === "POST") ||
-    (path === "/captain/me" && req.method === "GET");
+    (path === "/captain/me" && req.method === "GET") ||
+    (path === "/captain/topup-requests" && req.method === "POST");
   // POST /api/signup is public in every portal mode so captains can request
   // accounts from either frontend.
   const signupAllowed = path === "/signup" && req.method === "POST";
   const staffOnlyRoute =
-    path.startsWith("/captain/") &&
-    !(path === "/captain/login" && req.method === "POST");
+    !path.startsWith("/captain/") ||
+    (path === "/captain/login" && req.method === "POST");
   if (
     (portalMode === "captain" && !captainOnlyRoute && !signupAllowed) ||
     (portalMode === "staff" && !staffOnlyRoute && !signupAllowed)

@@ -5,10 +5,12 @@
  * Captain wallets, commissions, and WhatsApp group inventory management
  * OpenAPI spec version: 0.1.0
  */
+import type { MoneyInputAccountType } from './moneyInputAccountType';
 
 export interface MoneyInput {
   /** @minLength 1 */
   phone: string;
   /** @exclusiveMinimum 0 */
   amount: number;
+  accountType?: MoneyInputAccountType;
 }

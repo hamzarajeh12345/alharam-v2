@@ -43,6 +43,12 @@ export type InventoryConfirmation = {
   rejectionMessage: string;
   createdAt: string;
 };
+export type PaymentMethod = {
+  id: string;
+  name: string;
+  details: string;
+  whatsappNumbers: string[];
+};
 export type LedgerEntry = {
   id: string;
   type: string;
@@ -51,6 +57,7 @@ export type LedgerEntry = {
   note: string;
   linkedPhone: string;
   createdAt: string;
+  accountType?: "captain" | "accountant";
   category?: CommissionCategory;
   quantity?: number;
   price?: number;
@@ -63,8 +70,8 @@ export type ShahmState = {
     passengerCommission: number;
     orderCommission: number;
     groupFloorFee: number;
-    groupWalletBalance: number;
     lastGroupFloorChargeWeek: string;
+    paymentMethods: PaymentMethod[];
   };
   accountants: Account[];
   captains: Account[];
@@ -81,7 +88,22 @@ export type ShahmState = {
   inventoryRequests: InventoryRequest[];
   inventoryConfirmations: InventoryConfirmation[];
   sessions: Record<string, { phone: string; role: "captain" | "accountant"; createdAt: string }>;
+  topupRequests: TopupRequest[];
 };
+export type TopupRequest = {
+  id: string;
+  name: string;
+  phone: string;
+  amount: number;
+  note: string;
+  paymentMethodId?: string;
+  paymentMethodName?: string;
+  paymentMethodDetails?: string;
+  status: "pending" | "approved" | "rejected";
+  createdAt: string;
+};
+
+export const GROUP_FLOOR_FEE_PER_CAPTAIN = 0.5;
 
 export const money = (value: unknown): number =>
   Math.round(Number(value || 0) * 100) / 100;
@@ -110,9 +132,9 @@ export function defaultState(): ShahmState {
       whatsappNumber: "",
       passengerCommission: 0.75,
       orderCommission: 1,
-      groupFloorFee: 0.5,
-      groupWalletBalance: 0,
+      groupFloorFee: GROUP_FLOOR_FEE_PER_CAPTAIN,
       lastGroupFloorChargeWeek: "",
+      paymentMethods: [],
     },
     accountants: [],
     captains: [],
@@ -121,6 +143,7 @@ export function defaultState(): ShahmState {
     inventoryRequests: [],
     inventoryConfirmations: [],
     sessions: {},
+    topupRequests: [],
   };
 }
 
@@ -148,9 +171,20 @@ function normalizeState(value: unknown): ShahmState {
       ...(stored.settings || {}),
       passengerCommission: money(stored.settings?.passengerCommission ?? defaults.settings.passengerCommission),
       orderCommission: money(stored.settings?.orderCommission ?? defaults.settings.orderCommission),
-      groupFloorFee: money(stored.settings?.groupFloorFee ?? defaults.settings.groupFloorFee),
-      groupWalletBalance: money(stored.settings?.groupWalletBalance ?? defaults.settings.groupWalletBalance),
+      groupFloorFee: GROUP_FLOOR_FEE_PER_CAPTAIN,
       lastGroupFloorChargeWeek: stored.settings?.lastGroupFloorChargeWeek || "",
+      paymentMethods: Array.isArray(stored.settings?.paymentMethods)
+        ? stored.settings.paymentMethods
+            .filter((method) => method && method.id && method.name && method.details)
+            .map((method) => ({
+              id: String(method.id),
+              name: String(method.name),
+              details: String(method.details),
+              whatsappNumbers: Array.isArray(method.whatsappNumbers)
+                ? method.whatsappNumbers.map(String).filter(Boolean)
+                : [],
+            }))
+        : [],
     },
     accountants: Array.isArray(stored.accountants) ? stored.accountants : [],
     captains: Array.isArray(stored.captains)
@@ -164,6 +198,7 @@ function normalizeState(value: unknown): ShahmState {
     inventoryRequests: Array.isArray(stored.inventoryRequests) ? stored.inventoryRequests : [],
     inventoryConfirmations: Array.isArray(stored.inventoryConfirmations) ? stored.inventoryConfirmations : [],
     sessions: stored.sessions && typeof stored.sessions === "object" ? stored.sessions : {},
+    topupRequests: Array.isArray(stored.topupRequests) ? stored.topupRequests : [],
   };
 }
 
@@ -240,8 +275,16 @@ export function addLedger(
   state: ShahmState,
   entry: Omit<LedgerEntry, "id" | "createdAt">,
 ): void {
+  const isCaptain = state.captains.some((account) => account.phone === entry.phone);
+  const isAccountant = state.accountants.some((account) => account.phone === entry.phone);
+  const accountType = "accountType" in entry
+    ? entry.accountType
+    : isCaptain !== isAccountant
+      ? isCaptain ? "captain" : "accountant"
+      : undefined;
   state.ledger.unshift({
     ...entry,
+    ...(accountType ? { accountType } : {}),
     id: createId(),
     amount: money(entry.amount),
     createdAt: new Date().toISOString(),
@@ -257,7 +300,13 @@ export function commissionFor(
     category === "passengers"
       ? state.settings.passengerCommission
       : state.settings.orderCommission;
-  return money((price / 5) * rate);
+  return money(roundedCommissionQuantity(price) * rate);
+}
+
+export function roundedCommissionQuantity(price: number): number {
+  // Commission is counted in five-unit groups. Keep one group as the minimum
+  // so small valid orders still incur the configured minimum commission.
+  return Math.max(5, Math.round(price / 25) * 5);
 }
 
 export function recordCommission(
@@ -266,6 +315,7 @@ export function recordCommission(
   producer: Account,
   category: CommissionCategory,
   price: number,
+  source: "automatic" | "manual",
 ): number {
   if (consumer.phone === producer.phone) {
     throw new Error("المستهلك والمنتج يجب أن يكونا رقمين مختلفين");
@@ -274,7 +324,7 @@ export function recordCommission(
   if (consumer.balance < amount) {
     throw new Error("رصيد المستهلك لا يغطي قيمة العمولة");
   }
-  const quantity = money(price / 5);
+  const quantity = roundedCommissionQuantity(price);
   consumer.balance = money(consumer.balance - amount);
   producer.balance = money(producer.balance + amount);
   consumer.stats = normalizeStats(consumer.stats);
@@ -284,10 +334,11 @@ export function recordCommission(
   consumer.stats.totalCommission = money(consumer.stats.totalCommission + amount);
   producer.stats.totalCommission = money(producer.stats.totalCommission + amount);
 
-  const label = category === "passengers" ? "راكب / برايفت" : "أوردر";
-  const note = `${label} بسعر ${money(price)} د.أ — عمولة ${amount} د.أ`;
+  const label = category === "passengers" ? "برايفت" : "أوردر";
+  const note = `جرد ${label} بسعر ${money(price)} د.أ — عمولة ${amount} د.أ`;
   addLedger(state, {
     type: "consumption",
+    accountType: "captain",
     phone: consumer.phone,
     amount: -amount,
     note,
@@ -298,6 +349,7 @@ export function recordCommission(
   });
   addLedger(state, {
     type: "production",
+    accountType: "captain",
     phone: producer.phone,
     amount,
     note: `عمولة من ${consumer.phone} — ${note}`,
@@ -318,16 +370,22 @@ export async function chargeGroupFloorFee(weekKey: string): Promise<boolean> {
     ) {
       return false;
     }
-    const fee = money(Math.max(0, state.settings.groupFloorFee));
-    state.settings.groupWalletBalance = money(state.settings.groupWalletBalance - fee);
+    const fee = GROUP_FLOOR_FEE_PER_CAPTAIN;
+    for (const captain of state.captains) {
+      if (captain.removedFromGroup) continue;
+      captain.balance = money(captain.balance - fee);
+      if (captain.balance <= 0) captain.removedFromGroup = true;
+      addLedger(state, {
+        type: "groupFloor",
+        accountType: "captain",
+        phone: captain.phone,
+        amount: -fee,
+        note: `خصم أرضية الجروب الأسبوعية (${weekKey})`,
+        linkedPhone: "group",
+      });
+    }
+    state.settings.groupFloorFee = fee;
     state.settings.lastGroupFloorChargeWeek = weekKey;
-    addLedger(state, {
-      type: "groupFloor",
-      phone: "group",
-      amount: -fee,
-      note: "خصم أرضية الجروب الأسبوعية",
-      linkedPhone: "",
-    });
     return true;
   });
 }
@@ -338,7 +396,12 @@ export function publicCaptain(account: Account): Omit<Account, "password"> {
 }
 
 export function captainProfile(state: ShahmState, captain: Account) {
-  const entries = state.ledger.filter((entry) => entry.phone === captain.phone);
+  const hasAccountantRole = state.accountants.some((account) => account.phone === captain.phone);
+  const entries = state.ledger.filter(
+    (entry) =>
+      entry.phone === captain.phone &&
+      (entry.accountType === "captain" || (!entry.accountType && !hasAccountantRole)),
+  );
   return {
     name: captain.name,
     phone: captain.phone,
@@ -348,10 +411,57 @@ export function captainProfile(state: ShahmState, captain: Account) {
     removedFromGroup: captain.removedFromGroup,
     stats: captain.stats || emptyStats(),
     ledger: entries,
+    paymentMethods: state.settings.paymentMethods.map(({ id, name, details }) => ({
+      id,
+      name,
+      details,
+    })),
   };
 }
 
+function ammanDateKey(value: string | Date): string {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Asia/Amman",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date(value));
+  const values = Object.fromEntries(parts.map(({ type, value: part }) => [type, part]));
+  return `${values.year}-${values.month}-${values.day}`;
+}
+
+function ammanWeekStartKey(now = new Date()): string {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Asia/Amman",
+    weekday: "short",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(now);
+  const values = Object.fromEntries(parts.map(({ type, value }) => [type, value]));
+  const weekday = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(values.weekday);
+  const localDay = Date.UTC(Number(values.year), Number(values.month) - 1, Number(values.day));
+  return new Date(localDay - weekday * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+}
+
 export function accountantProfile(state: ShahmState, accountant: Account) {
+  const hasCaptainRole = state.captains.some((account) => account.phone === accountant.phone);
+  const ledger = state.ledger.filter(
+    (entry) =>
+      entry.phone === accountant.phone &&
+      (entry.accountType === "accountant" || (!entry.accountType && !hasCaptainRole)),
+  );
+  const weekStart = ammanWeekStartKey();
+  const weeklyTopupOutflow = money(
+    ledger
+      .filter(
+        (entry) =>
+          (entry.type === "topup" || entry.type === "transfer") &&
+          entry.amount < 0 &&
+          ammanDateKey(entry.createdAt) >= weekStart,
+      )
+      .reduce((total, entry) => total + Math.abs(entry.amount), 0),
+  );
   const captains = state.captains.map((captain) => ({
     name: captain.name,
     phone: captain.phone,
@@ -365,6 +475,8 @@ export function accountantProfile(state: ShahmState, accountant: Account) {
     pin: accountant.pin,
     balance: accountant.balance,
     removedFromGroup: accountant.removedFromGroup,
+    ledger,
+    weeklyTopupOutflow,
     captains,
     totals: {
       passengers: commissionQuantity(state, "passengers"),

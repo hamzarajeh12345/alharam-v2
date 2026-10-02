@@ -2,9 +2,13 @@ import { useState } from 'react';
 import { ArrowUpRight, BarChart3, CircleDollarSign, Plus, RefreshCw, Users } from 'lucide-react';
 import {
   getGetAccountantMeQueryKey,
+  getGetAccountantTopupRequestsQueryKey,
+  useAccountantApproveTopupRequest,
+  useAccountantRejectTopupRequest,
   useAccountantRemoveFromGroup,
   useCreateCommissionEntry,
   useGetAccountantMe,
+  useGetAccountantTopupRequests,
   useSendAccountantBalance,
 } from '@workspace/api-client-react';
 import { Shell } from '@/components/shell';
@@ -14,19 +18,36 @@ import {
   Empty,
   Feedback,
   Field,
+  LedgerRows,
   Loading,
   Metric,
   money,
   Panel,
   SectionTitle,
   SelectField,
+  TopupRow,
 } from '@/components/shahm-ui';
+import type { TopupRequest } from '@workspace/api-client-react';
 
 export default function Accountant() {
   const me = useGetAccountantMe({ query: { queryKey: getGetAccountantMeQueryKey(), retry: 1 } });
   const send = useSendAccountantBalance();
   const commission = useCreateCommissionEntry();
   const remove = useAccountantRemoveFromGroup();
+  const topupRequests = useGetAccountantTopupRequests({ query: { queryKey: getGetAccountantTopupRequestsQueryKey(), retry: 1 } });
+  const approveTopup = useAccountantApproveTopupRequest();
+  const rejectTopup = useAccountantRejectTopupRequest();
+  const resolveTopup = (request: TopupRequest, approveRequest: boolean) => {
+    const mutation = approveRequest ? approveTopup : rejectTopup;
+    mutation.mutate({ id: request.id }, {
+      onSuccess: () => {
+        done(approveRequest ? `تم اعتماد طلب شحن ${request.name}` : 'تم رفض طلب الشحن');
+        topupRequests.refetch();
+        me.refetch();
+      },
+      onError: () => done('تعذر تنفيذ طلب الشحن'),
+    });
+  };
   const [transfer, setTransfer] = useState({ phone: '', amount: '' });
   const [entry, setEntry] = useState({
     consumerPhone: '',
@@ -97,12 +118,17 @@ export default function Accountant() {
       <div><p className="mb-1 text-sm font-bold text-primary">مساحة المحاسب</p><h2 className="text-3xl font-extrabold">أهلاً، {data.name}</h2><p className="mt-2 text-sm text-muted-foreground">تابع المحافظ وسجّل تحويل العمولة بين الكابتنين.</p></div>
       <span className="rounded-xl border bg-card px-3 py-2 font-mono text-xs text-muted-foreground">{data.phone}</span>
     </div>
-    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
       <Metric label="الرصيد المتاح" value={money(data.balance)} icon={CircleDollarSign} tone="accent" />
       <Metric label="وحدات الركاب / برايفت" value={data.totals.passengers} icon={Users} />
       <Metric label="وحدات الأوردرات" value={data.totals.orders} icon={BarChart3} tone="blue" />
       <Metric label="عدد الكباتن" value={data.captains.length} icon={Users} />
+      <Metric label="شحنات هذا الأسبوع" value={money(data.weeklyTopupOutflow)} icon={CircleDollarSign} />
     </div>
+    <Panel className="mt-6">
+      <SectionTitle eyebrow="حركات محفظتك" title="سجل المحاسب" />
+      {data.ledger.length ? <LedgerRows entries={data.ledger} /> : <Empty text="لا توجد حركات على محفظتك بعد" />}
+    </Panel>
     <div className="mt-6 grid gap-6 xl:grid-cols-[1.15fr_.85fr]">
       <Panel>
         <SectionTitle eyebrow="المحافظ" title="كباتن الجروب" />
@@ -112,6 +138,11 @@ export default function Accountant() {
       </Panel>
       <div className="grid content-start gap-6">
         <Panel>
+          <SectionTitle eyebrow="طلبات المحافظ" title="طلبات شحن الرصيد" action={<Button variant="soft" onClick={() => topupRequests.refetch()} disabled={topupRequests.isFetching}><RefreshCw size={16} />{topupRequests.isFetching ? 'جارٍ التحديث...' : 'تحديث'}</Button>} />
+          {topupRequests.isLoading ? <Loading /> : topupRequests.isError ? <div className="flex items-center justify-between gap-4"><p className="font-bold text-destructive">تعذر تحميل طلبات الشحن.</p><Button variant="soft" onClick={() => topupRequests.refetch()}><RefreshCw size={16} />إعادة المحاولة</Button></div> : topupRequests.data?.length ? <div className="grid gap-3">{topupRequests.data.map((request) => <TopupRow key={request.id} request={request} disabled={approveTopup.isPending || rejectTopup.isPending} onApprove={() => resolveTopup(request, true)} onReject={() => resolveTopup(request, false)} />)}</div> : <Empty text="لا توجد طلبات شحن معلقة" />}
+          <p className="mt-3 text-xs leading-6 text-muted-foreground">طلبات الشحن تظهر للإدارة والمحاسب. إذا اعتمدها المحاسب يُخصم المبلغ من محفظته ويُسجل بالسالب؛ اعتماد الإدارة لا يخصم من محفظة المحاسب.</p>
+        </Panel>
+        <Panel>
           <SectionTitle eyebrow="تحويل مباشر" title="إرسال رصيد" />
           <form id="transfer" onSubmit={submitTransfer} className="grid gap-3">
             <Field label="رقم الكابتن" value={transfer.phone} onChange={(event) => setTransfer({ ...transfer, phone: event.target.value })} required />
@@ -120,17 +151,17 @@ export default function Accountant() {
           </form>
         </Panel>
         <Panel>
-          <SectionTitle eyebrow="تسجيل يدوي" title="إضافة عمولة" />
-          <p className="mb-4 text-sm leading-6 text-muted-foreground">تحسب العمولة لكل 5 د.أ من السعر، ثم تُخصم من المستهلك وتُضاف للمنتج.</p>
+          <SectionTitle eyebrow="للمحاسب" title="جرد" />
+          <p className="mb-4 text-sm leading-6 text-muted-foreground">أدخل رقم المنتج ورقم المستهلك وسعر الطلب. تُحسب العمولة تلقائيًا، وتُخصم من المستهلك وتُضاف للمنتج، وتظهر العملية في سجل الكابتنين.</p>
           <form id="commission" onSubmit={submitEntry} className="grid gap-3">
+            <Field label="رقم المنتج (صاحب الطلب)" type="tel" value={entry.producerPhone} onChange={(event) => setEntry({ ...entry, producerPhone: event.target.value })} required />
             <Field label="رقم المستهلك" type="tel" value={entry.consumerPhone} onChange={(event) => setEntry({ ...entry, consumerPhone: event.target.value })} required />
-            <Field label="رقم المنتج" type="tel" value={entry.producerPhone} onChange={(event) => setEntry({ ...entry, producerPhone: event.target.value })} required />
             <SelectField label="نوع الطلب" value={entry.category} onChange={(event) => setEntry({ ...entry, category: event.target.value as typeof entry.category })}>
-              <option value="passengers">راكب / برايفت</option>
+              <option value="passengers">برايفت</option>
               <option value="orders">أوردر</option>
             </SelectField>
             <Field label="سعر الطلب (د.أ)" type="number" min="0.01" step="0.01" value={entry.price} onChange={(event) => setEntry({ ...entry, price: event.target.value })} required />
-            <Button type="submit" disabled={commission.isPending}><Plus size={17} />{commission.isPending ? 'جارٍ التسجيل...' : 'حفظ العمولة'}</Button>
+            <Button type="submit" disabled={commission.isPending}><Plus size={17} />{commission.isPending ? 'جارٍ التسجيل...' : 'تسجيل الجرد'}</Button>
           </form>
         </Panel>
       </div>

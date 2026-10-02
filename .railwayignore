@@ -1,0 +1,14 @@
+.env
+.env.*
+.git/
+node_modules/
+**/node_modules/
+.cache/
+.tools/pgsql/
+.tools/pg.zip
+*.log
+.agents/
+.codex/
+.railway/
+run-local.mjs
+skills-lock.json

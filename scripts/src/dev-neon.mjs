@@ -39,11 +39,17 @@ if (!DATABASE_URL || !/^postgres(ql)?:\/\//.test(DATABASE_URL)) {
 
 // Neon requires TLS. node-postgres honours sslmode=require in the URL only in
 // newer versions, so force SSL explicitly for remote hosts.
-const host = new URL(DATABASE_URL).hostname;
+const databaseUrl = new URL(DATABASE_URL);
+// Neon may return a pooled hostname while connection pooling is disabled for
+// the endpoint. Use its direct hostname so the preflight check can connect.
+if (databaseUrl.hostname.includes("-pooler.")) {
+  databaseUrl.hostname = databaseUrl.hostname.replace("-pooler.", ".");
+}
+const host = databaseUrl.hostname;
 const isRemote = host !== "127.0.0.1" && host !== "localhost";
 const effectiveUrl = isRemote && !/sslmode=/.test(DATABASE_URL)
-  ? `${DATABASE_URL}${DATABASE_URL.includes("?") ? "&" : "?"}sslmode=require`
-  : DATABASE_URL;
+  ? `${databaseUrl.toString()}${databaseUrl.search ? "&" : "?"}sslmode=require`
+  : databaseUrl.toString();
 
 const ADMIN_KEY = process.env.ADMIN_KEY || "hamza1998@@";
 const PORT = process.env.PORT || "5000";

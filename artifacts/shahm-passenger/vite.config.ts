@@ -5,13 +5,7 @@ import { defineConfig } from 'vite';
 
 import runtimeErrorOverlay from '@replit/vite-plugin-runtime-error-modal';
 
-const rawPort = process.env.PORT;
-
-if (!rawPort) {
-  throw new Error(
-    'PORT environment variable is required but was not provided.',
-  );
-}
+const rawPort = process.env.PORT || '5000';
 
 const port = Number(rawPort);
 
@@ -19,15 +13,13 @@ if (Number.isNaN(port) || port <= 0) {
   throw new Error(`Invalid PORT value: "${rawPort}"`);
 }
 
-const basePath = process.env.BASE_PATH;
-
-if (!basePath) {
-  throw new Error(
-    'BASE_PATH environment variable is required but was not provided.',
-  );
-}
+const basePath = process.env.BASE_PATH || '/';
 
 const portalMode = process.env.PORTAL_MODE || 'staff';
+const allowedHosts = process.env.VITE_ALLOWED_HOSTS
+  ?.split(',')
+  .map((host) => host.trim())
+  .filter(Boolean);
 if (portalMode !== 'captain' && portalMode !== 'staff') {
   throw new Error('PORTAL_MODE must be either "captain" or "staff"');
 }

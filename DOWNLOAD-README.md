@@ -7,9 +7,15 @@
 - `artifacts/shahm-passenger/src/pages/home.tsx` — تسجيل الدخول وطلب إنشاء الحساب.
 - `artifacts/shahm-passenger/src/pages/admin.tsx` — إدارة الحسابات والعمولات ومحفظة الجروب والبوت.
 - `artifacts/shahm-passenger/src/pages/accountant.tsx` — تحويل الأرصدة وتسجيل العمولة يدوياً.
-- `artifacts/shahm-passenger/src/pages/captain.tsx` — محفظة الكابتن وسجل حركاته فقط.
+- `artifacts/shahm-passenger/src/pages/captain.tsx` — محفظة الكابتن، طلب شحن الرصيد، وسجل حركاته فقط.
 - `artifacts/api-server/src/routes/shahm.ts` — واجهات API محمية حسب الدور.
 - `artifacts/api-server/src/lib/inventory-bot.ts` — مطابقة رسائل الطلب والتأكيد ولايك المنتج.
+
+## طلبات شحن الرصيد
+
+- الكابتن يرسل طلب شحن من مساحته (`POST /api/captain/topup-requests`) مع المبلغ وملاحظة اختيارية.
+- الطلب يظهر في غرفة الإدارة (`/admin?view=approvals`) وللمحاسب (`/accountant`) مع زرّي «اعتماد وشحن» و«رفض».
+- عند الاعتماد يُضاف المبلغ إلى محفظة الطالب مباشرة ويُسجَّل في سجل الحركة، ولا يُخصم من محفظة المعتمِد.
 
 ## التشغيل محلياً
 

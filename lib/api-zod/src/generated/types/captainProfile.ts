@@ -5,6 +5,7 @@
  * Captain wallets, commissions, and WhatsApp group inventory management
  * OpenAPI spec version: 0.1.0
  */
+import type { CaptainPaymentMethod } from './captainPaymentMethod';
 import type { LedgerEntry } from './ledgerEntry';
 import type { ProfileAccount } from './profileAccount';
 import type { Stats } from './stats';
@@ -12,4 +13,5 @@ import type { Stats } from './stats';
 export type CaptainProfile = ProfileAccount & {
   stats: Stats;
   ledger: LedgerEntry[];
+  paymentMethods: CaptainPaymentMethod[];
 };

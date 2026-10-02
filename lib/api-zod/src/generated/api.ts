@@ -98,6 +98,7 @@ export const GetCaptainMeResponse = zod.object({
   "id": zod.string(),
   "type": zod.string(),
   "phone": zod.string(),
+  "accountType": zod.enum(['captain', 'accountant']).optional(),
   "amount": zod.number(),
   "note": zod.string(),
   "linkedPhone": zod.string(),
@@ -105,6 +106,11 @@ export const GetCaptainMeResponse = zod.object({
   "category": zod.enum(['passengers', 'orders']).optional(),
   "quantity": zod.number().optional(),
   "price": zod.number().optional()
+})),
+  "paymentMethods": zod.array(zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "details": zod.string()
 }))
 }))
 
@@ -133,7 +139,21 @@ export const GetAccountantMeResponse = zod.object({
   "totals": zod.object({
   "passengers": zod.number(),
   "orders": zod.number()
-})
+}),
+  "ledger": zod.array(zod.object({
+  "id": zod.string(),
+  "type": zod.string(),
+  "phone": zod.string(),
+  "accountType": zod.enum(['captain', 'accountant']).optional(),
+  "amount": zod.number(),
+  "note": zod.string(),
+  "linkedPhone": zod.string(),
+  "createdAt": zod.string(),
+  "category": zod.enum(['passengers', 'orders']).optional(),
+  "quantity": zod.number().optional(),
+  "price": zod.number().optional()
+})),
+  "weeklyTopupOutflow": zod.number()
 }))
 
 
@@ -190,6 +210,7 @@ export const GetAdminLedgerResponseItem = zod.object({
   "id": zod.string(),
   "type": zod.string(),
   "phone": zod.string(),
+  "accountType": zod.enum(['captain', 'accountant']).optional(),
   "amount": zod.number(),
   "note": zod.string(),
   "linkedPhone": zod.string(),
@@ -230,6 +251,12 @@ export const GetAdminInventoryResponse = zod.object({
 /**
  * @summary Read group and commission settings
  */
+
+
+
+
+
+
 export const GetAdminSettingsResponse = zod.object({
   "groupId": zod.string(),
   "groupLink": zod.string(),
@@ -237,8 +264,13 @@ export const GetAdminSettingsResponse = zod.object({
   "passengerCommission": zod.number(),
   "orderCommission": zod.number(),
   "groupFloorFee": zod.number(),
-  "groupWalletBalance": zod.number(),
-  "lastGroupFloorChargeWeek": zod.string()
+  "lastGroupFloorChargeWeek": zod.string(),
+  "paymentMethods": zod.array(zod.object({
+  "id": zod.string().min(1),
+  "name": zod.string().min(1),
+  "details": zod.string().min(1),
+  "whatsappNumbers": zod.array(zod.string().min(1))
+}))
 })
 
 
@@ -249,14 +281,30 @@ export const updateAdminSettingsBodyGroupFloorFeeMin = 0;
 
 
 
+
+
+
+
 export const UpdateAdminSettingsBody = zod.object({
   "groupId": zod.string().optional(),
   "groupLink": zod.string().optional(),
   "whatsappNumber": zod.string().optional(),
   "passengerCommission": zod.number().optional(),
   "orderCommission": zod.number().optional(),
-  "groupFloorFee": zod.number().min(updateAdminSettingsBodyGroupFloorFeeMin).optional()
+  "groupFloorFee": zod.number().min(updateAdminSettingsBodyGroupFloorFeeMin).optional(),
+  "paymentMethods": zod.array(zod.object({
+  "id": zod.string().min(1),
+  "name": zod.string().min(1),
+  "details": zod.string().min(1),
+  "whatsappNumbers": zod.array(zod.string().min(1))
+})).optional()
 })
+
+
+
+
+
+
 
 export const UpdateAdminSettingsResponse = zod.object({
   "groupId": zod.string(),
@@ -265,8 +313,13 @@ export const UpdateAdminSettingsResponse = zod.object({
   "passengerCommission": zod.number(),
   "orderCommission": zod.number(),
   "groupFloorFee": zod.number(),
-  "groupWalletBalance": zod.number(),
-  "lastGroupFloorChargeWeek": zod.string()
+  "lastGroupFloorChargeWeek": zod.string(),
+  "paymentMethods": zod.array(zod.object({
+  "id": zod.string().min(1),
+  "name": zod.string().min(1),
+  "details": zod.string().min(1),
+  "whatsappNumbers": zod.array(zod.string().min(1))
+}))
 })
 
 
@@ -349,7 +402,8 @@ export const topUpAccountBodyAmountExclusiveMin = 0;
 
 export const TopUpAccountBody = zod.object({
   "phone": zod.string().min(1),
-  "amount": zod.number().gt(topUpAccountBodyAmountExclusiveMin)
+  "amount": zod.number().gt(topUpAccountBodyAmountExclusiveMin),
+  "accountType": zod.enum(['captain', 'accountant']).optional()
 })
 
 export const TopUpAccountResponse = zod.object({
@@ -367,26 +421,11 @@ export const withdrawAccountBodyAmountExclusiveMin = 0;
 
 export const WithdrawAccountBody = zod.object({
   "phone": zod.string().min(1),
-  "amount": zod.number().gt(withdrawAccountBodyAmountExclusiveMin)
+  "amount": zod.number().gt(withdrawAccountBodyAmountExclusiveMin),
+  "accountType": zod.enum(['captain', 'accountant']).optional()
 })
 
 export const WithdrawAccountResponse = zod.object({
-  "balance": zod.number()
-})
-
-
-/**
- * @summary Add credit to the group wallet
- */
-export const topUpGroupWalletBodyAmountExclusiveMin = 0;
-
-
-
-export const TopUpGroupWalletBody = zod.object({
-  "amount": zod.number().gt(topUpGroupWalletBodyAmountExclusiveMin)
-})
-
-export const TopUpGroupWalletResponse = zod.object({
   "balance": zod.number()
 })
 
@@ -408,7 +447,8 @@ export const GetBotStatusResponse = zod.object({
 
 
 export const DeleteAccountBody = zod.object({
-  "phone": zod.string().min(1)
+  "phone": zod.string().min(1),
+  "accountType": zod.enum(['captain', 'accountant']).optional()
 })
 
 export const DeleteAccountResponse = zod.object({
@@ -463,6 +503,110 @@ export const GetSignupRequestsResponse = zod.array(GetSignupRequestsResponseItem
 
 
 /**
+ * @summary Submit a wallet top-up request to the admin room
+ */
+export const createTopupRequestBodyAmountExclusiveMin = 0;
+
+
+
+
+export const CreateTopupRequestBody = zod.object({
+  "amount": zod.number().gt(createTopupRequestBodyAmountExclusiveMin),
+  "note": zod.string().optional(),
+  "paymentMethodId": zod.string().min(1)
+})
+
+export const CreateTopupRequestResponse = zod.object({
+  "ok": zod.boolean(),
+  "message": zod.string().optional()
+})
+
+
+/**
+ * @summary List pending wallet top-up requests
+ */
+export const GetTopupRequestsResponseItem = zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "phone": zod.string(),
+  "amount": zod.number(),
+  "note": zod.string().optional(),
+  "paymentMethodName": zod.string(),
+  "paymentMethodDetails": zod.string(),
+  "status": zod.enum(['pending', 'approved', 'rejected']),
+  "createdAt": zod.string()
+})
+export const GetTopupRequestsResponse = zod.array(GetTopupRequestsResponseItem)
+
+
+/**
+ * @summary Approve a top-up request and credit the wallet
+ */
+export const ApproveTopupRequestParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const ApproveTopupRequestResponse = zod.object({
+  "balance": zod.number()
+})
+
+
+/**
+ * @summary Reject a top-up request
+ */
+export const RejectTopupRequestParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const RejectTopupRequestResponse = zod.object({
+  "ok": zod.boolean(),
+  "message": zod.string().optional()
+})
+
+
+/**
+ * @summary List pending wallet top-up requests for accountants
+ */
+export const GetAccountantTopupRequestsResponseItem = zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "phone": zod.string(),
+  "amount": zod.number(),
+  "note": zod.string().optional(),
+  "paymentMethodName": zod.string(),
+  "paymentMethodDetails": zod.string(),
+  "status": zod.enum(['pending', 'approved', 'rejected']),
+  "createdAt": zod.string()
+})
+export const GetAccountantTopupRequestsResponse = zod.array(GetAccountantTopupRequestsResponseItem)
+
+
+/**
+ * @summary Approve a top-up request from the accountant wallet
+ */
+export const AccountantApproveTopupRequestParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const AccountantApproveTopupRequestResponse = zod.object({
+  "balance": zod.number()
+})
+
+
+/**
+ * @summary Reject a top-up request
+ */
+export const AccountantRejectTopupRequestParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const AccountantRejectTopupRequestResponse = zod.object({
+  "ok": zod.boolean(),
+  "message": zod.string().optional()
+})
+
+
+/**
  * @summary Approve a captain signup request
  */
 export const ApproveSignupRequestParams = zod.object({
@@ -513,7 +657,8 @@ export const sendAccountantBalanceBodyAmountExclusiveMin = 0;
 
 export const SendAccountantBalanceBody = zod.object({
   "phone": zod.string().min(1),
-  "amount": zod.number().gt(sendAccountantBalanceBodyAmountExclusiveMin)
+  "amount": zod.number().gt(sendAccountantBalanceBodyAmountExclusiveMin),
+  "accountType": zod.enum(['captain', 'accountant']).optional()
 })
 
 export const SendAccountantBalanceResponse = zod.object({

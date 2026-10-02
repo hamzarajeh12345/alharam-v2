@@ -1,5 +1,5 @@
 import { type ReactNode } from 'react';
-import type { Accountant, Captain, LedgerEntry, Settings, SignupRequest } from '@workspace/api-client-react';
+import type { Accountant, Captain, LedgerEntry, PaymentMethod, Settings, SignupRequest, TopupRequest } from '@workspace/api-client-react';
 import {
   Activity, ArrowDownLeft, ArrowUpRight, BarChart3, Check, ChevronLeft, CircleDollarSign,
   ClipboardList, Link2, Plus, Trash2, Users, X, XCircle,
@@ -10,7 +10,7 @@ export const money = (value = 0) =>
 export const date = (value?: string) =>
   value ? new Intl.DateTimeFormat('ar-JO', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Amman' }).format(new Date(value)) : '—';
 const initials = (name = '') =>
-  name.split(' ').slice(0, 2).map((part) => part[0]).join('').toUpperCase() || 'ش';
+  name.split(' ').slice(0, 2).map((part) => part[0]).join('').toUpperCase();
 
 export function Button({
   children, variant = 'primary', className = '', ...props
@@ -84,11 +84,24 @@ export function AccountantTable({ accountants, onDelete }: { accountants: Accoun
 
 export function SettingsForm({ settings, form, setForm, onSubmit, pending }: { settings?: Settings; form: Partial<Settings>; setForm: (value: Partial<Settings>) => void; onSubmit: (event: React.FormEvent) => void; pending: boolean }) {
   const value = (key: keyof Settings) => form[key] ?? settings?.[key] ?? '';
-  return <form onSubmit={onSubmit} className="grid gap-4"><Field label="معرّف مجموعة واتساب" value={value('groupId') as string} onChange={(e) => setForm({ ...form, groupId: e.target.value })} placeholder="1203...@g.us" /><Field label="رابط المجموعة" type="url" value={value('groupLink') as string} onChange={(e) => setForm({ ...form, groupLink: e.target.value })} placeholder="https://chat.whatsapp.com/..." /><Field label="رقم واتساب الأدمن" value={value('whatsappNumber') as string} onChange={(e) => setForm({ ...form, whatsappNumber: e.target.value })} /><div className="grid gap-3 sm:grid-cols-3"><Field label="عمولة الراكب / برايفت لكل 5 د.أ" type="number" min="0" step="0.01" value={value('passengerCommission') as number} onChange={(e) => setForm({ ...form, passengerCommission: Number(e.target.value) })} /><Field label="عمولة الأوردر لكل 5 د.أ" type="number" min="0" step="0.01" value={value('orderCommission') as number} onChange={(e) => setForm({ ...form, orderCommission: Number(e.target.value) })} /><Field label="أرضية الجروب الأسبوعية" type="number" min="0" step="0.01" value={value('groupFloorFee') as number} onChange={(e) => setForm({ ...form, groupFloorFee: Number(e.target.value) })} /></div><div className="rounded-xl bg-muted/60 px-4 py-3 text-sm"><span className="text-muted-foreground">رصيد محفظة الجروب: </span><b>{money(settings?.groupWalletBalance ?? 0)}</b></div><Button type="submit" disabled={pending}>{pending ? 'جارٍ الحفظ...' : 'حفظ الإعدادات'}</Button></form>;
+  const paymentMethods = form.paymentMethods ?? settings?.paymentMethods ?? [];
+  const updateMethod = (index: number, update: Partial<PaymentMethod>) => {
+    setForm({
+      ...form,
+      paymentMethods: paymentMethods.map((method, methodIndex) =>
+        methodIndex === index ? { ...method, ...update } : method,
+      ),
+    });
+  };
+  return <form onSubmit={onSubmit} className="grid gap-4"><Field label="معرّف مجموعة واتساب" value={value('groupId') as string} onChange={(e) => setForm({ ...form, groupId: e.target.value })} placeholder="1203...@g.us" /><Field label="رابط المجموعة" type="url" value={value('groupLink') as string} onChange={(e) => setForm({ ...form, groupLink: e.target.value })} placeholder="https://chat.whatsapp.com/..." /><Field label="رقم واتساب الأدمن" value={value('whatsappNumber') as string} onChange={(e) => setForm({ ...form, whatsappNumber: e.target.value })} /><div className="grid gap-3 sm:grid-cols-2"><Field label="عمولة الراكب / برايفت لكل 5 د.أ" type="number" min="0" step="0.01" value={value('passengerCommission') as number} onChange={(e) => setForm({ ...form, passengerCommission: Number(e.target.value) })} /><Field label="عمولة الأوردر لكل 5 د.أ" type="number" min="0" step="0.01" value={value('orderCommission') as number} onChange={(e) => setForm({ ...form, orderCommission: Number(e.target.value) })} /></div><section className="grid gap-3 border-t pt-4"><div className="flex items-center justify-between gap-3"><div><h3 className="text-sm font-bold">طرق الدفع</h3><p className="mt-1 text-xs text-muted-foreground">تظهر للكابتن عند طلب الشحن، ويصل التنبيه للأرقام المحددة.</p></div><Button type="button" variant="soft" onClick={() => setForm({ ...form, paymentMethods: [...paymentMethods, { id: crypto.randomUUID(), name: '', details: '', whatsappNumbers: [] }] })}><Plus size={16} />إضافة طريقة</Button></div>{paymentMethods.map((method, index) => <div key={method.id} className="grid gap-3 rounded-lg border p-3"><div className="flex items-center justify-between"><b className="text-sm">{method.name || `طريقة ${index + 1}`}</b><Button type="button" variant="ghost" className="px-2" aria-label="حذف طريقة الدفع" onClick={() => setForm({ ...form, paymentMethods: paymentMethods.filter((_, methodIndex) => methodIndex !== index) })}><X size={16} /></Button></div><Field label="اسم الطريقة" value={method.name} onChange={(event) => updateMethod(index, { name: event.target.value })} required /><Field label="تفاصيل الحساب البنكي أو المحفظة" value={method.details} onChange={(event) => updateMethod(index, { details: event.target.value })} required /><Field label="أرقام واتساب الإشعار (افصل بفاصلة)" value={method.whatsappNumbers.join(', ')} onChange={(event) => updateMethod(index, { whatsappNumbers: event.target.value.split(/[\n,،]/).map((phone) => phone.trim()).filter(Boolean) })} placeholder="+9627...، 07..." required /></div>)}</section><Button type="submit" disabled={pending}>{pending ? 'جارٍ الحفظ...' : 'حفظ الإعدادات'}</Button></form>;
 }
 
 export function SignupRow({ request, onApprove, onReject, disabled = false }: { request: SignupRequest; onApprove: () => void; onReject: () => void; disabled?: boolean }) {
   return <div className="flex flex-wrap items-center gap-3 rounded-xl border p-4"><Avatar name={request.name} /><div className="min-w-[180px] flex-1"><b className="block">{request.name}</b><span className="font-mono text-xs text-muted-foreground">{request.phone} · {request.email || 'بدون بريد'}</span></div><span className="text-xs text-muted-foreground">{date(request.createdAt)}</span><div className="flex gap-2"><Button className="min-h-9 px-3 text-xs" onClick={onApprove} disabled={disabled}><Check size={15} />اعتماد</Button><Button variant="danger" className="min-h-9 px-3 text-xs" onClick={onReject} disabled={disabled}><X size={15} />رفض</Button></div></div>;
+}
+
+export function TopupRow({ request, onApprove, onReject, disabled = false }: { request: TopupRequest; onApprove: () => void; onReject: () => void; disabled?: boolean }) {
+  return <div className="flex flex-wrap items-center gap-3 rounded-xl border p-4"><Avatar name={request.name} /><div className="min-w-[180px] flex-1"><b className="block">{request.name}</b><span className="font-mono text-xs text-muted-foreground">{request.phone}{request.note ? ` · ${request.note}` : ''}</span><p className="mt-1 text-xs">{request.paymentMethodName}: {request.paymentMethodDetails}</p></div><b className="font-mono text-sm text-primary">{money(request.amount)}</b><span className="text-xs text-muted-foreground">{date(request.createdAt)}</span><div className="flex gap-2"><Button className="min-h-9 px-3 text-xs" onClick={onApprove} disabled={disabled}><Check size={15} />اعتماد وشحن</Button><Button variant="danger" className="min-h-9 px-3 text-xs" onClick={onReject} disabled={disabled}><X size={15} />رفض</Button></div></div>;
 }
 
 export function AccountantCaptainRows({ accounts, onRemove }: { accounts: { name: string; phone: string; balance: number; stats: { totalCommission: number } }[]; onRemove: (phone: string) => void }) {

@@ -7,9 +7,12 @@
  */
 import type { AccountantProfileTotals } from './accountantProfileTotals';
 import type { CaptainSummary } from './captainSummary';
+import type { LedgerEntry } from './ledgerEntry';
 import type { ProfileAccount } from './profileAccount';
 
 export type AccountantProfile = ProfileAccount & {
   captains: CaptainSummary[];
   totals: AccountantProfileTotals;
+  ledger: LedgerEntry[];
+  weeklyTopupOutflow: number;
 };

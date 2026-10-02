@@ -23,7 +23,17 @@ import {
   UpdateAdminSettingsBody,
   WithdrawAccountBody,
   TopUpAccountBody,
-  TopUpGroupWalletBody,
+  CreateTopupRequestBody,
+  ApproveTopupRequestParams,
+  RejectTopupRequestParams,
+  CreateTopupRequestResponse,
+  GetTopupRequestsResponse,
+  GetTopupRequestsResponseItem,
+  GetAccountantTopupRequestsResponse,
+  ApproveTopupRequestResponse,
+  RejectTopupRequestResponse,
+  AccountantApproveTopupRequestResponse,
+  AccountantRejectTopupRequestResponse,
   CreateAccountantResponse,
   CreateCaptainResponse,
   CreateCommissionEntryResponse,
@@ -46,8 +56,11 @@ import {
   normalizePhone,
   publicCaptain,
   saveState,
+  updateStateAtomically,
   type Account,
+  type PaymentMethod,
   type ShahmState,
+  type TopupRequest,
   commissionFor,
   commissionQuantity,
   recordCommission,
@@ -56,6 +69,7 @@ import {
   getGreenApiInstanceStatus,
   isGreenApiConfigured,
   isGreenApiWebhookAuthorized,
+  sendGreenApiMessage,
 } from "../lib/green-api";
 import { processGreenApiWebhook } from "../lib/inventory-bot";
 import { logger } from "../lib/logger";
@@ -137,9 +151,7 @@ router.post("/signup", async (req, res): Promise<void> => {
   const state = await getState();
   const input = accountInput(parsed.data);
   if (
-    !input.phone ||
-    findCaptain(state, input.phone) ||
-    findAccountant(state, input.phone)
+    !input.phone || findCaptain(state, input.phone)
   ) {
     error(res, 409, "هذا الرقم مسجل مسبقًا");
     return;
@@ -335,8 +347,18 @@ router.post("/admin/settings", async (req, res): Promise<void> => {
   if (input.orderCommission !== undefined) {
     state.settings.orderCommission = money(Math.max(0, input.orderCommission));
   }
-  if (input.groupFloorFee !== undefined) {
-    state.settings.groupFloorFee = money(Math.max(0, input.groupFloorFee));
+  if (input.paymentMethods !== undefined) {
+    const paymentMethods: PaymentMethod[] = input.paymentMethods.map((method) => ({
+      id: method.id.trim(),
+      name: method.name.trim(),
+      details: method.details.trim(),
+      whatsappNumbers: [...new Set(method.whatsappNumbers.map(normalizePhone).filter(Boolean))],
+    }));
+    if (paymentMethods.some((method) => !method.id || !method.name || !method.details || !method.whatsappNumbers.length)) {
+      error(res, 400, "كل طريقة دفع تحتاج اسمًا وتفاصيل ورقم واتساب صالحًا واحدًا على الأقل");
+      return;
+    }
+    state.settings.paymentMethods = paymentMethods;
   }
   await saveState(state);
   res.json(GetAdminSettingsResponse.parse(state.settings));
@@ -393,9 +415,14 @@ router.post("/admin/accountants", async (req, res): Promise<void> => {
   }
   const state = await getState();
   const input = accountInput(parsed.data);
-  if (!input.phone || findCaptain(state, input.phone) || findAccountant(state, input.phone)) {
+  if (!input.phone || findAccountant(state, input.phone)) {
     error(res, 409, "الحساب موجود مسبقًا");
     return;
+  }
+  if (findCaptain(state, input.phone)) {
+    for (const entry of state.ledger) {
+      if (entry.phone === input.phone && !entry.accountType) entry.accountType = "captain";
+    }
   }
   const account = newAccount(input);
   state.accountants.unshift(account);
@@ -412,9 +439,14 @@ router.post("/admin/captains", async (req, res): Promise<void> => {
   }
   const state = await getState();
   const input = accountInput(parsed.data);
-  if (!input.phone || findCaptain(state, input.phone) || findAccountant(state, input.phone)) {
+  if (!input.phone || findCaptain(state, input.phone)) {
     error(res, 409, "الحساب موجود مسبقًا");
     return;
+  }
+  if (findAccountant(state, input.phone)) {
+    for (const entry of state.ledger) {
+      if (entry.phone === input.phone && !entry.accountType) entry.accountType = "accountant";
+    }
   }
   const captain = newAccount(input, true);
   state.captains.unshift(captain);
@@ -431,7 +463,11 @@ router.post("/admin/topup", async (req, res): Promise<void> => {
   }
   const state = await getState();
   const phone = normalizePhone(parsed.data.phone);
-  const account = findCaptain(state, phone) || findAccountant(state, phone);
+  const account = parsed.data.accountType === "accountant"
+    ? findAccountant(state, phone)
+    : parsed.data.accountType === "captain"
+      ? findCaptain(state, phone)
+      : findCaptain(state, phone) || findAccountant(state, phone);
   if (!account) {
     error(res, 404, "الرقم غير موجود");
     return;
@@ -440,6 +476,7 @@ router.post("/admin/topup", async (req, res): Promise<void> => {
   if (account.balance > 0) account.removedFromGroup = false;
   addLedger(state, {
     type: "topup",
+    accountType: parsed.data.accountType || (account === findCaptain(state, phone) ? "captain" : "accountant"),
     phone,
     amount: parsed.data.amount,
     note: "شحن رصيد من غرفة الإدارة",
@@ -452,24 +489,7 @@ router.post("/admin/topup", async (req, res): Promise<void> => {
 
 router.post("/admin/group-wallet/topup", async (req, res): Promise<void> => {
   if (!requireAdmin(req, res)) return;
-  const parsed = TopUpGroupWalletBody.safeParse(req.body);
-  if (!parsed.success) {
-    error(res, 400, "أدخل مبلغًا صحيحًا لشحن محفظة الجروب");
-    return;
-  }
-  const state = await getState();
-  state.settings.groupWalletBalance = money(
-    state.settings.groupWalletBalance + parsed.data.amount,
-  );
-  addLedger(state, {
-    type: "topup",
-    phone: "group",
-    amount: parsed.data.amount,
-    note: "شحن محفظة الجروب من الإدارة",
-    linkedPhone: "",
-  });
-  await saveState(state);
-  res.json({ balance: state.settings.groupWalletBalance });
+  error(res, 410, "تم إيقاف شحن محفظة الجروب؛ تُحسب الأرضية تلقائيًا من خصومات الكباتن الأسبوعية");
 });
 
 router.post("/admin/withdraw", async (req, res): Promise<void> => {
@@ -481,7 +501,11 @@ router.post("/admin/withdraw", async (req, res): Promise<void> => {
   }
   const state = await getState();
   const phone = normalizePhone(parsed.data.phone);
-  const account = findCaptain(state, phone) || findAccountant(state, phone);
+  const account = parsed.data.accountType === "accountant"
+    ? findAccountant(state, phone)
+    : parsed.data.accountType === "captain"
+      ? findCaptain(state, phone)
+      : findCaptain(state, phone) || findAccountant(state, phone);
   if (!account) {
     error(res, 404, "الرقم غير موجود");
     return;
@@ -493,12 +517,15 @@ router.post("/admin/withdraw", async (req, res): Promise<void> => {
   account.balance = money(account.balance - parsed.data.amount);
   addLedger(state, {
     type: "withdraw",
+    accountType: parsed.data.accountType || (account === findCaptain(state, phone) ? "captain" : "accountant"),
     phone,
     amount: -parsed.data.amount,
     note: "سحب رصيد من غرفة الإدارة",
     linkedPhone: "",
   });
-  if (findCaptain(state, phone)) account.removedFromGroup = account.balance <= 0;
+  if (parsed.data.accountType === "captain" || (!parsed.data.accountType && account === findCaptain(state, phone))) {
+    account.removedFromGroup = account.balance <= 0;
+  }
   await saveState(state);
   res.json({ balance: account.balance });
 });
@@ -512,21 +539,24 @@ router.post("/admin/delete-account", async (req, res): Promise<void> => {
   }
   const state = await getState();
   const phone = normalizePhone(parsed.data.phone);
-  const before = state.captains.length + state.accountants.length;
-  state.captains = state.captains.filter((account) => account.phone !== phone);
-  state.accountants = state.accountants.filter((account) => account.phone !== phone);
-  if (before === state.captains.length + state.accountants.length) {
+  const accountType = parsed.data.accountType;
+  const captainExists = state.captains.some((account) => account.phone === phone);
+  const accountantExists = state.accountants.some((account) => account.phone === phone);
+  if ((accountType === "captain" && !captainExists) || (accountType === "accountant" && !accountantExists) || (!accountType && !captainExists && !accountantExists)) {
     error(res, 404, "الحساب غير موجود");
     return;
   }
+  if (!accountType || accountType === "captain") state.captains = state.captains.filter((account) => account.phone !== phone);
+  if (!accountType || accountType === "accountant") state.accountants = state.accountants.filter((account) => account.phone !== phone);
   for (const [token, session] of Object.entries(state.sessions)) {
-    if (session.phone === phone) delete state.sessions[token];
+    if (session.phone === phone && (!accountType || session.role === accountType)) delete state.sessions[token];
   }
   addLedger(state, {
     type: "system",
+    ...(accountType ? { accountType } : {}),
     phone,
     amount: 0,
-    note: "حذف حساب نهائي",
+    note: accountType ? `حذف حساب ${accountType === "captain" ? "كابتن" : "محاسب"}` : "حذف الحسابات المرتبطة بالرقم",
     linkedPhone: "",
   });
   await saveState(state);
@@ -561,6 +591,7 @@ async function markGroupMembership(
   account.removedFromGroup = !added;
   addLedger(state, {
     type: "system",
+    accountType: "captain",
     phone: account.phone,
     amount: 0,
     note: added ? "إعادة إلى الجروب" : "إزالة من الجروب",
@@ -604,6 +635,15 @@ router.post("/admin/signup-requests/:id/approve", async (req, res): Promise<void
     error(res, 404, "الطلب غير موجود");
     return;
   }
+  if (findCaptain(state, request.phone)) {
+    error(res, 409, "حساب الكابتن موجود مسبقًا");
+    return;
+  }
+  if (findAccountant(state, request.phone)) {
+    for (const entry of state.ledger) {
+      if (entry.phone === request.phone && !entry.accountType) entry.accountType = "accountant";
+    }
+  }
   const captain = newAccount(
     {
       name: request.name,
@@ -617,6 +657,7 @@ router.post("/admin/signup-requests/:id/approve", async (req, res): Promise<void
   request.status = "approved";
   addLedger(state, {
     type: "opening",
+    accountType: "captain",
     phone: captain.phone,
     amount: 0,
     note: "إنشاء حساب بعد الموافقة",
@@ -646,6 +687,197 @@ router.post("/admin/signup-requests/:id/reject", async (req, res): Promise<void>
   res.json({ ok: true, message: "تم رفض الطلب" });
 });
 
+function topupRequestView(request: TopupRequest) {
+  return {
+    id: request.id,
+    name: request.name,
+    phone: request.phone,
+    amount: request.amount,
+    note: request.note,
+    paymentMethodName: request.paymentMethodName || "",
+    paymentMethodDetails: request.paymentMethodDetails || "",
+    status: request.status,
+    createdAt: request.createdAt,
+  };
+}
+
+router.post("/captain/topup-requests", async (req, res): Promise<void> => {
+  const state = await getState();
+  const captain = requireSession(req, res, state, "captain");
+  if (!captain) return;
+  const parsed = CreateTopupRequestBody.safeParse(req.body);
+  if (!parsed.success) {
+    error(res, 400, "اختر طريقة دفع وأدخل مبلغ شحن صحيحًا");
+    return;
+  }
+  const paymentMethod = state.settings.paymentMethods.find(
+    (method) => method.id === parsed.data.paymentMethodId,
+  );
+  if (!paymentMethod || !paymentMethod.whatsappNumbers.length) {
+    error(res, 400, "طريقة الدفع غير متاحة حاليًا");
+    return;
+  }
+  const request: TopupRequest = {
+    id: createId(),
+    name: captain.name,
+    phone: captain.phone,
+    amount: money(parsed.data.amount),
+    note: String(parsed.data.note || "").trim(),
+    paymentMethodId: paymentMethod.id,
+    paymentMethodName: paymentMethod.name,
+    paymentMethodDetails: paymentMethod.details,
+    status: "pending",
+    createdAt: new Date().toISOString(),
+  };
+  state.topupRequests.unshift(request);
+  addLedger(state, {
+    type: "system",
+    accountType: "captain",
+    phone: captain.phone,
+    amount: 0,
+    note: `طلب شحن رصيد بمبلغ ${request.amount} د.أ`,
+    linkedPhone: "",
+  });
+  await saveState(state);
+  const notification = [
+    "طلب شحن رصيد جديد",
+    `الكابتن: ${request.name}`,
+    `رقم الكابتن: ${request.phone}`,
+    `المبلغ: ${request.amount} د.أ`,
+    `طريقة الدفع: ${request.paymentMethodName}`,
+    `تفاصيل الدفع: ${request.paymentMethodDetails}`,
+    ...(request.note ? [`ملاحظة: ${request.note}`] : []),
+  ].join("\n");
+  const recipients = [...new Set(
+    [...paymentMethod.whatsappNumbers, ...state.accountants.map((accountant) => accountant.phone)]
+      .map(normalizePhone)
+      .filter(Boolean),
+  )];
+  const sends = await Promise.allSettled(
+    recipients.map((phone) => sendGreenApiMessage(`${phone}@c.us`, notification)),
+  );
+  const failedNotifications = sends.filter((result) => result.status === "rejected").length;
+  if (failedNotifications) {
+    logger.warn({ failedNotifications, recipientCount: recipients.length }, "Some top-up WhatsApp notifications failed");
+  }
+  res.status(201).json(CreateTopupRequestResponse.parse({ ok: true, message: "تم إرسال طلب الشحن إلى الإدارة والمحاسبة وأرقام واتساب المحددة" }));
+});
+
+router.get("/admin/topup-requests", async (req, res): Promise<void> => {
+  if (!requireAdmin(req, res)) return;
+  const state = await getState();
+  const requests = state.topupRequests
+    .filter((request) => request.status === "pending")
+    .map(topupRequestView);
+  res.json(GetTopupRequestsResponse.parse(requests));
+});
+
+async function resolveTopupRequest(
+  req: Request,
+  res: Response,
+  byAdmin: boolean,
+  approve: boolean,
+): Promise<void> {
+  if (byAdmin) {
+    if (!requireAdmin(req, res)) return;
+  }
+  const params = (approve ? ApproveTopupRequestParams : RejectTopupRequestParams).safeParse(req.params);
+  if (!params.success) {
+    error(res, 400, "معرف الطلب غير صحيح");
+    return;
+  }
+  const token = String(req.get("x-token") || "");
+  const result = await updateStateAtomically((state) => {
+    const accountant = byAdmin
+      ? undefined
+      : (() => {
+          const session = state.sessions[token];
+          return session?.role === "accountant" &&
+            Number.isFinite(Date.parse(session.createdAt)) &&
+            Date.now() - Date.parse(session.createdAt) <= SESSION_MAX_AGE_MS
+            ? findAccountant(state, session.phone)
+            : undefined;
+        })();
+    if (!byAdmin && !accountant) {
+      return { error: { status: 401, message: "الجلسة غير صالحة، سجّل الدخول من جديد" } };
+    }
+    const request = state.topupRequests.find(
+      (candidate) => candidate.id === params.data.id && candidate.status === "pending",
+    );
+    if (!request) {
+      return { error: { status: 404, message: "الطلب غير موجود أو تم معالجته" } };
+    }
+    if (!approve) {
+      request.status = "rejected";
+      return { rejected: true as const };
+    }
+    const account = findCaptain(state, request.phone) || findAccountant(state, request.phone);
+    if (!account) {
+      return { error: { status: 404, message: "حساب الطالب غير موجود" } };
+    }
+    if (accountant && accountant.balance < request.amount) {
+      return { error: { status: 400, message: "رصيد محفظة المحاسب لا يكفي لاعتماد الشحنة" } };
+    }
+    if (accountant) {
+      accountant.balance = money(accountant.balance - request.amount);
+      addLedger(state, {
+        type: "topup",
+        accountType: "accountant",
+        phone: accountant.phone,
+        amount: -request.amount,
+        note: `شحن رصيد ${account.name} (${account.phone})`,
+        linkedPhone: account.phone,
+      });
+    }
+    account.balance = money(account.balance + request.amount);
+    if (account.balance > 0) account.removedFromGroup = false;
+    request.status = "approved";
+    addLedger(state, {
+      type: "topup",
+      accountType: "captain",
+      phone: account.phone,
+      amount: request.amount,
+      note: byAdmin ? "شحن رصيد بعد موافقة الإدارة على طلب" : `شحن رصيد من محفظة المحاسب ${accountant?.phone}`,
+      linkedPhone: accountant?.phone || "",
+    });
+    return { balance: account.balance };
+  });
+  if (result.error) {
+    error(res, result.error.status, result.error.message);
+    return;
+  }
+  if ("rejected" in result) {
+    const message = { ok: true, message: "تم رفض طلب الشحن" };
+    res.json(byAdmin ? RejectTopupRequestResponse.parse(message) : AccountantRejectTopupRequestResponse.parse(message));
+    return;
+  }
+  const balance = { balance: result.balance };
+  res.json(byAdmin ? ApproveTopupRequestResponse.parse(balance) : AccountantApproveTopupRequestResponse.parse(balance));
+}
+
+router.post("/admin/topup-requests/:id/approve", async (req, res): Promise<void> => {
+  await resolveTopupRequest(req, res, true, true);
+});
+router.post("/admin/topup-requests/:id/reject", async (req, res): Promise<void> => {
+  await resolveTopupRequest(req, res, true, false);
+});
+
+router.get("/accountant/topup-requests", async (req, res): Promise<void> => {
+  const state = await getState();
+  if (!requireSession(req, res, state, "accountant")) return;
+  const requests = state.topupRequests
+    .filter((request) => request.status === "pending")
+    .map(topupRequestView);
+  res.json(GetAccountantTopupRequestsResponse.parse(requests));
+});
+
+router.post("/accountant/topup-requests/:id/approve", async (req, res): Promise<void> => {
+  await resolveTopupRequest(req, res, false, true);
+});
+router.post("/accountant/topup-requests/:id/reject", async (req, res): Promise<void> => {
+  await resolveTopupRequest(req, res, false, false);
+});
+
 router.post("/accountant/send-balance", async (req, res): Promise<void> => {
   const state = await getState();
   const accountant = requireSession(req, res, state, "accountant");
@@ -670,6 +902,7 @@ router.post("/accountant/send-balance", async (req, res): Promise<void> => {
   target.removedFromGroup = false;
   addLedger(state, {
     type: "transfer",
+    accountType: "accountant",
     phone: accountant.phone,
     amount: -parsed.data.amount,
     note: `تحويل إلى ${target.phone}`,
@@ -677,6 +910,7 @@ router.post("/accountant/send-balance", async (req, res): Promise<void> => {
   });
   addLedger(state, {
     type: "transfer",
+    accountType: state.captains.some((account) => account.phone === target.phone) ? "captain" : "accountant",
     phone: target.phone,
     amount: parsed.data.amount,
     note: `استلام من المحاسب ${accountant.phone}`,
@@ -716,6 +950,7 @@ router.post("/accountant/entry", async (req, res): Promise<void> => {
     producer,
     parsed.data.category,
     parsed.data.price,
+    "manual",
   );
   await saveState(state);
   res.json(

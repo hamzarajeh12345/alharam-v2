@@ -31,21 +31,24 @@ import type {
   Captain,
   CaptainProfile,
   ConflictResponse,
+  DeleteAccountInput,
   EntryInput,
   EntryResponse,
   Error,
-  GroupWalletTopUpInput,
   HealthStatus,
   LedgerEntry,
   LoginInput,
   LoginResponse,
   MessageResponse,
   MoneyInput,
+  NotFoundResponse,
   PhoneInput,
   Settings,
   SettingsInput,
   SignupInput,
   SignupRequest,
+  TopupRequest,
+  TopupRequestInput,
   UnauthorizedResponse
 } from './api.schemas';
 
@@ -1320,94 +1323,6 @@ export const useWithdrawAccount = <TError = ErrorType<unknown>,
       return useMutation(getWithdrawAccountMutationOptions(options));
     }
 
-export const getTopUpGroupWalletUrl = () => {
-
-
-
-
-  return `/api/admin/group-wallet/topup`
-}
-
-/**
- * @summary Add credit to the group wallet
- */
-export const topUpGroupWallet = async (groupWalletTopUpInput: GroupWalletTopUpInput, options?: Parameters<typeof customFetch>[1]): Promise<BalanceResponse> => {
-
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-return customFetch<BalanceResponse>(getTopUpGroupWalletUrl(),
-  {
-    ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(groupWalletTopUpInput)
-  }
-);}
-
-
-
-
-
-export const getTopUpGroupWalletMutationKey = () => ['topUpGroupWallet'] as const;
-
-export const getTopUpGroupWalletMutationOptions = <TError = ErrorType<unknown>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof topUpGroupWallet>>, TError,TopUpGroupWalletMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
-): UseMutationOptions<Awaited<ReturnType<typeof topUpGroupWallet>>, TError,TopUpGroupWalletMutationVariables, TContext> => {
-
-const mutationKey = getTopUpGroupWalletMutationKey();
-const {mutation: mutationOptions, request: requestOptions} = options ?
-      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options
-      : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, request: undefined};
-
-
-
-
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof topUpGroupWallet>>, TopUpGroupWalletMutationVariables> = (props) => {
-          const {data} = props ?? {};
-
-          return  topUpGroupWallet(data,requestOptions)
-        }
-
-
-
-
-
-
-  return  { mutationFn, ...mutationOptions }}
-
-    export type TopUpGroupWalletMutationResult = NonNullable<Awaited<ReturnType<typeof topUpGroupWallet>>>
-    export type TopUpGroupWalletMutationBody = BodyType<GroupWalletTopUpInput>
-    export type TopUpGroupWalletMutationError = ErrorType<unknown>
-    export type TopUpGroupWalletMutationVariables = {data: BodyType<GroupWalletTopUpInput>}
-
-    /**
- * @summary Add credit to the group wallet
- */
-export const useTopUpGroupWallet = <TError = ErrorType<unknown>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof topUpGroupWallet>>, TError,TopUpGroupWalletMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
- ): UseMutationResult<
-        Awaited<ReturnType<typeof topUpGroupWallet>>,
-        TError,
-        TopUpGroupWalletMutationVariables,
-        TContext
-      > => {
-      return useMutation(getTopUpGroupWalletMutationOptions(options));
-    }
-
 export const getGetBotStatusUrl = () => {
 
 
@@ -1496,7 +1411,7 @@ export const getDeleteAccountUrl = () => {
 /**
  * @summary Delete an account by phone
  */
-export const deleteAccount = async (phoneInput: PhoneInput, options?: Parameters<typeof customFetch>[1]): Promise<MessageResponse> => {
+export const deleteAccount = async (deleteAccountInput: DeleteAccountInput, options?: Parameters<typeof customFetch>[1]): Promise<MessageResponse> => {
 
     const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
     if (!h) return {};
@@ -1517,7 +1432,7 @@ return customFetch<MessageResponse>(getDeleteAccountUrl(),
     ...options,
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(phoneInput)
+    body: JSON.stringify(deleteAccountInput)
   }
 );}
 
@@ -1555,9 +1470,9 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
   return  { mutationFn, ...mutationOptions }}
 
     export type DeleteAccountMutationResult = NonNullable<Awaited<ReturnType<typeof deleteAccount>>>
-    export type DeleteAccountMutationBody = BodyType<PhoneInput>
+    export type DeleteAccountMutationBody = BodyType<DeleteAccountInput>
     export type DeleteAccountMutationError = ErrorType<unknown>
-    export type DeleteAccountMutationVariables = {data: BodyType<PhoneInput>}
+    export type DeleteAccountMutationVariables = {data: BodyType<DeleteAccountInput>}
 
     /**
  * @summary Delete an account by phone
@@ -1825,6 +1740,544 @@ export function useGetSignupRequests<TData = Awaited<ReturnType<typeof getSignup
 
 
 
+
+export const getCreateTopupRequestUrl = () => {
+
+
+
+
+  return `/api/captain/topup-requests`
+}
+
+/**
+ * @summary Submit a wallet top-up request to the admin room
+ */
+export const createTopupRequest = async (topupRequestInput: TopupRequestInput, options?: Parameters<typeof customFetch>[1]): Promise<MessageResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<MessageResponse>(getCreateTopupRequestUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(topupRequestInput)
+  }
+);}
+
+
+
+
+
+export const getCreateTopupRequestMutationKey = () => ['createTopupRequest'] as const;
+
+export const getCreateTopupRequestMutationOptions = <TError = ErrorType<UnauthorizedResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createTopupRequest>>, TError,CreateTopupRequestMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createTopupRequest>>, TError,CreateTopupRequestMutationVariables, TContext> => {
+
+const mutationKey = getCreateTopupRequestMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createTopupRequest>>, CreateTopupRequestMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  createTopupRequest(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateTopupRequestMutationResult = NonNullable<Awaited<ReturnType<typeof createTopupRequest>>>
+    export type CreateTopupRequestMutationBody = BodyType<TopupRequestInput>
+    export type CreateTopupRequestMutationError = ErrorType<UnauthorizedResponse>
+    export type CreateTopupRequestMutationVariables = {data: BodyType<TopupRequestInput>}
+
+    /**
+ * @summary Submit a wallet top-up request to the admin room
+ */
+export const useCreateTopupRequest = <TError = ErrorType<UnauthorizedResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createTopupRequest>>, TError,CreateTopupRequestMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof createTopupRequest>>,
+        TError,
+        CreateTopupRequestMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateTopupRequestMutationOptions(options));
+    }
+
+export const getGetTopupRequestsUrl = () => {
+
+
+
+
+  return `/api/admin/topup-requests`
+}
+
+/**
+ * @summary List pending wallet top-up requests
+ */
+export const getTopupRequests = async ( options?: Parameters<typeof customFetch>[1]): Promise<TopupRequest[]> => {
+
+  return customFetch<TopupRequest[]>(getGetTopupRequestsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetTopupRequestsQueryKey = () => {
+    return [
+    `/api/admin/topup-requests`
+    ] as const;
+    }
+
+
+export const getGetTopupRequestsQueryOptions = <TData = Awaited<ReturnType<typeof getTopupRequests>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getTopupRequests>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetTopupRequestsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getTopupRequests>>> = ({ signal }) => getTopupRequests({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getTopupRequests>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetTopupRequestsQueryResult = NonNullable<Awaited<ReturnType<typeof getTopupRequests>>>
+export type GetTopupRequestsQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary List pending wallet top-up requests
+ */
+
+export function useGetTopupRequests<TData = Awaited<ReturnType<typeof getTopupRequests>>, TError = ErrorType<unknown>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getTopupRequests>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetTopupRequestsQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getApproveTopupRequestUrl = (id: string,) => {
+
+
+
+
+  return `/api/admin/topup-requests/${id}/approve`
+}
+
+/**
+ * @summary Approve a top-up request and credit the wallet
+ */
+export const approveTopupRequest = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<BalanceResponse> => {
+
+  return customFetch<BalanceResponse>(getApproveTopupRequestUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getApproveTopupRequestMutationKey = () => ['approveTopupRequest'] as const;
+
+export const getApproveTopupRequestMutationOptions = <TError = ErrorType<NotFoundResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof approveTopupRequest>>, TError,ApproveTopupRequestMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof approveTopupRequest>>, TError,ApproveTopupRequestMutationVariables, TContext> => {
+
+const mutationKey = getApproveTopupRequestMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof approveTopupRequest>>, ApproveTopupRequestMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  approveTopupRequest(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ApproveTopupRequestMutationResult = NonNullable<Awaited<ReturnType<typeof approveTopupRequest>>>
+
+    export type ApproveTopupRequestMutationError = ErrorType<NotFoundResponse>
+    export type ApproveTopupRequestMutationVariables = {id: string}
+
+    /**
+ * @summary Approve a top-up request and credit the wallet
+ */
+export const useApproveTopupRequest = <TError = ErrorType<NotFoundResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof approveTopupRequest>>, TError,ApproveTopupRequestMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof approveTopupRequest>>,
+        TError,
+        ApproveTopupRequestMutationVariables,
+        TContext
+      > => {
+      return useMutation(getApproveTopupRequestMutationOptions(options));
+    }
+
+export const getRejectTopupRequestUrl = (id: string,) => {
+
+
+
+
+  return `/api/admin/topup-requests/${id}/reject`
+}
+
+/**
+ * @summary Reject a top-up request
+ */
+export const rejectTopupRequest = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<MessageResponse> => {
+
+  return customFetch<MessageResponse>(getRejectTopupRequestUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getRejectTopupRequestMutationKey = () => ['rejectTopupRequest'] as const;
+
+export const getRejectTopupRequestMutationOptions = <TError = ErrorType<NotFoundResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof rejectTopupRequest>>, TError,RejectTopupRequestMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof rejectTopupRequest>>, TError,RejectTopupRequestMutationVariables, TContext> => {
+
+const mutationKey = getRejectTopupRequestMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof rejectTopupRequest>>, RejectTopupRequestMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  rejectTopupRequest(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RejectTopupRequestMutationResult = NonNullable<Awaited<ReturnType<typeof rejectTopupRequest>>>
+
+    export type RejectTopupRequestMutationError = ErrorType<NotFoundResponse>
+    export type RejectTopupRequestMutationVariables = {id: string}
+
+    /**
+ * @summary Reject a top-up request
+ */
+export const useRejectTopupRequest = <TError = ErrorType<NotFoundResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof rejectTopupRequest>>, TError,RejectTopupRequestMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof rejectTopupRequest>>,
+        TError,
+        RejectTopupRequestMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRejectTopupRequestMutationOptions(options));
+    }
+
+export const getGetAccountantTopupRequestsUrl = () => {
+
+
+
+
+  return `/api/accountant/topup-requests`
+}
+
+/**
+ * @summary List pending wallet top-up requests for accountants
+ */
+export const getAccountantTopupRequests = async ( options?: Parameters<typeof customFetch>[1]): Promise<TopupRequest[]> => {
+
+  return customFetch<TopupRequest[]>(getGetAccountantTopupRequestsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAccountantTopupRequestsQueryKey = () => {
+    return [
+    `/api/accountant/topup-requests`
+    ] as const;
+    }
+
+
+export const getGetAccountantTopupRequestsQueryOptions = <TData = Awaited<ReturnType<typeof getAccountantTopupRequests>>, TError = ErrorType<UnauthorizedResponse>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAccountantTopupRequests>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAccountantTopupRequestsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAccountantTopupRequests>>> = ({ signal }) => getAccountantTopupRequests({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAccountantTopupRequests>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetAccountantTopupRequestsQueryResult = NonNullable<Awaited<ReturnType<typeof getAccountantTopupRequests>>>
+export type GetAccountantTopupRequestsQueryError = ErrorType<UnauthorizedResponse>
+
+
+/**
+ * @summary List pending wallet top-up requests for accountants
+ */
+
+export function useGetAccountantTopupRequests<TData = Awaited<ReturnType<typeof getAccountantTopupRequests>>, TError = ErrorType<UnauthorizedResponse>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAccountantTopupRequests>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetAccountantTopupRequestsQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getAccountantApproveTopupRequestUrl = (id: string,) => {
+
+
+
+
+  return `/api/accountant/topup-requests/${id}/approve`
+}
+
+/**
+ * @summary Approve a top-up request from the accountant wallet
+ */
+export const accountantApproveTopupRequest = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<BalanceResponse> => {
+
+  return customFetch<BalanceResponse>(getAccountantApproveTopupRequestUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getAccountantApproveTopupRequestMutationKey = () => ['accountantApproveTopupRequest'] as const;
+
+export const getAccountantApproveTopupRequestMutationOptions = <TError = ErrorType<NotFoundResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof accountantApproveTopupRequest>>, TError,AccountantApproveTopupRequestMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof accountantApproveTopupRequest>>, TError,AccountantApproveTopupRequestMutationVariables, TContext> => {
+
+const mutationKey = getAccountantApproveTopupRequestMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof accountantApproveTopupRequest>>, AccountantApproveTopupRequestMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  accountantApproveTopupRequest(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AccountantApproveTopupRequestMutationResult = NonNullable<Awaited<ReturnType<typeof accountantApproveTopupRequest>>>
+
+    export type AccountantApproveTopupRequestMutationError = ErrorType<NotFoundResponse>
+    export type AccountantApproveTopupRequestMutationVariables = {id: string}
+
+    /**
+ * @summary Approve a top-up request from the accountant wallet
+ */
+export const useAccountantApproveTopupRequest = <TError = ErrorType<NotFoundResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof accountantApproveTopupRequest>>, TError,AccountantApproveTopupRequestMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof accountantApproveTopupRequest>>,
+        TError,
+        AccountantApproveTopupRequestMutationVariables,
+        TContext
+      > => {
+      return useMutation(getAccountantApproveTopupRequestMutationOptions(options));
+    }
+
+export const getAccountantRejectTopupRequestUrl = (id: string,) => {
+
+
+
+
+  return `/api/accountant/topup-requests/${id}/reject`
+}
+
+/**
+ * @summary Reject a top-up request
+ */
+export const accountantRejectTopupRequest = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<MessageResponse> => {
+
+  return customFetch<MessageResponse>(getAccountantRejectTopupRequestUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getAccountantRejectTopupRequestMutationKey = () => ['accountantRejectTopupRequest'] as const;
+
+export const getAccountantRejectTopupRequestMutationOptions = <TError = ErrorType<NotFoundResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof accountantRejectTopupRequest>>, TError,AccountantRejectTopupRequestMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof accountantRejectTopupRequest>>, TError,AccountantRejectTopupRequestMutationVariables, TContext> => {
+
+const mutationKey = getAccountantRejectTopupRequestMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof accountantRejectTopupRequest>>, AccountantRejectTopupRequestMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  accountantRejectTopupRequest(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AccountantRejectTopupRequestMutationResult = NonNullable<Awaited<ReturnType<typeof accountantRejectTopupRequest>>>
+
+    export type AccountantRejectTopupRequestMutationError = ErrorType<NotFoundResponse>
+    export type AccountantRejectTopupRequestMutationVariables = {id: string}
+
+    /**
+ * @summary Reject a top-up request
+ */
+export const useAccountantRejectTopupRequest = <TError = ErrorType<NotFoundResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof accountantRejectTopupRequest>>, TError,AccountantRejectTopupRequestMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof accountantRejectTopupRequest>>,
+        TError,
+        AccountantRejectTopupRequestMutationVariables,
+        TContext
+      > => {
+      return useMutation(getAccountantRejectTopupRequestMutationOptions(options));
+    }
 
 export const getApproveSignupRequestUrl = (id: string,) => {
 
