@@ -694,6 +694,7 @@ function topupRequestView(request: TopupRequest) {
     phone: request.phone,
     amount: request.amount,
     note: request.note,
+    receiptUrl: request.receiptUrl || "",
     paymentMethodName: request.paymentMethodName || "",
     paymentMethodDetails: request.paymentMethodDetails || "",
     status: request.status,
@@ -717,12 +718,18 @@ router.post("/captain/topup-requests", async (req, res): Promise<void> => {
     error(res, 400, "طريقة الدفع غير متاحة حاليًا");
     return;
   }
+  const receiptUrl = String((parsed.data as { receiptUrl?: string }).receiptUrl || "").trim();
+  if (!/^https?:\/\//iu.test(receiptUrl)) {
+    error(res, 400, "أرفق صورة الوصل (رابط صحيح) قبل إرسال الطلب");
+    return;
+  }
   const request: TopupRequest = {
     id: createId(),
     name: captain.name,
     phone: captain.phone,
     amount: money(parsed.data.amount),
     note: String(parsed.data.note || "").trim(),
+    receiptUrl,
     paymentMethodId: paymentMethod.id,
     paymentMethodName: paymentMethod.name,
     paymentMethodDetails: paymentMethod.details,
@@ -746,6 +753,7 @@ router.post("/captain/topup-requests", async (req, res): Promise<void> => {
     `المبلغ: ${request.amount} د.أ`,
     `طريقة الدفع: ${request.paymentMethodName}`,
     `تفاصيل الدفع: ${request.paymentMethodDetails}`,
+    `صورة الوصل: ${request.receiptUrl}`,
     ...(request.note ? [`ملاحظة: ${request.note}`] : []),
   ].join("\n");
   const recipients = [...new Set(
@@ -761,6 +769,15 @@ router.post("/captain/topup-requests", async (req, res): Promise<void> => {
     logger.warn({ failedNotifications, recipientCount: recipients.length }, "Some top-up WhatsApp notifications failed");
   }
   res.status(201).json(CreateTopupRequestResponse.parse({ ok: true, message: "تم إرسال طلب الشحن إلى الإدارة والمحاسبة وأرقام واتساب المحددة" }));
+});
+
+router.get("/accountant/signup-requests", async (req, res): Promise<void> => {
+  const state = await getState();
+  if (!requireSession(req, res, state, "accountant")) return;
+  const requests = state.signupRequests
+    .filter((request) => request.status === "pending")
+    .map(({ password: _password, status: _status, ...request }) => request);
+  res.json(GetSignupRequestsResponse.parse(requests));
 });
 
 router.get("/admin/topup-requests", async (req, res): Promise<void> => {

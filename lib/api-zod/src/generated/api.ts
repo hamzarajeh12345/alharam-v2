@@ -510,10 +510,12 @@ export const createTopupRequestBodyAmountExclusiveMin = 0;
 
 
 
+
 export const CreateTopupRequestBody = zod.object({
   "amount": zod.number().gt(createTopupRequestBodyAmountExclusiveMin),
   "note": zod.string().optional(),
-  "paymentMethodId": zod.string().min(1)
+  "paymentMethodId": zod.string().min(1),
+  "receiptUrl": zod.string().min(1)
 })
 
 export const CreateTopupRequestResponse = zod.object({
@@ -525,6 +527,9 @@ export const CreateTopupRequestResponse = zod.object({
 /**
  * @summary List pending wallet top-up requests
  */
+
+
+
 export const GetTopupRequestsResponseItem = zod.object({
   "id": zod.string(),
   "name": zod.string(),
@@ -533,6 +538,7 @@ export const GetTopupRequestsResponseItem = zod.object({
   "note": zod.string().optional(),
   "paymentMethodName": zod.string(),
   "paymentMethodDetails": zod.string(),
+  "receiptUrl": zod.string().min(1).optional(),
   "status": zod.enum(['pending', 'approved', 'rejected']),
   "createdAt": zod.string()
 })
@@ -565,8 +571,24 @@ export const RejectTopupRequestResponse = zod.object({
 
 
 /**
+ * @summary List pending captain signup requests for accountants (read-only)
+ */
+export const GetAccountantSignupRequestsResponseItem = zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "phone": zod.string(),
+  "email": zod.string(),
+  "createdAt": zod.string()
+})
+export const GetAccountantSignupRequestsResponse = zod.array(GetAccountantSignupRequestsResponseItem)
+
+
+/**
  * @summary List pending wallet top-up requests for accountants
  */
+
+
+
 export const GetAccountantTopupRequestsResponseItem = zod.object({
   "id": zod.string(),
   "name": zod.string(),
@@ -575,6 +597,7 @@ export const GetAccountantTopupRequestsResponseItem = zod.object({
   "note": zod.string().optional(),
   "paymentMethodName": zod.string(),
   "paymentMethodDetails": zod.string(),
+  "receiptUrl": zod.string().min(1).optional(),
   "status": zod.enum(['pending', 'approved', 'rejected']),
   "createdAt": zod.string()
 })

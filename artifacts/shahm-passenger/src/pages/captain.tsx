@@ -14,7 +14,7 @@ import {
 export default function Captain() {
   const me = useGetCaptainMe({ query: { queryKey: getGetCaptainMeQueryKey(), retry: 1 } });
   const topupRequest = useCreateTopupRequest();
-  const [topup, setTopup] = useState({ amount: '', note: '' });
+  const [topup, setTopup] = useState({ amount: '', note: '', receiptUrl: '' });
   const [paymentMethodId, setPaymentMethodId] = useState('');
   const [topupFeedback, setTopupFeedback] = useState('');
   const showTopupFeedback = (text: string) => {
@@ -33,11 +33,11 @@ export default function Captain() {
       return;
     }
     topupRequest.mutate(
-      { data: { amount: Number(topup.amount), note: topup.note.trim() || undefined, paymentMethodId: selectedPaymentMethod.id } },
+      { data: { amount: Number(topup.amount), note: topup.note.trim() || undefined, paymentMethodId: selectedPaymentMethod.id, receiptUrl: topup.receiptUrl.trim() } },
       {
         onSuccess: () => {
           showTopupFeedback('تم إرسال طلب الشحن إلى الإدارة والمحاسبة، بانتظار الموافقة.');
-          setTopup({ amount: '', note: '' });
+          setTopup({ amount: '', note: '', receiptUrl: '' });
           me.refetch();
         },
         onError: () => showTopupFeedback('تعذر إرسال طلب الشحن، حاول من جديد'),
@@ -70,6 +70,7 @@ export default function Captain() {
           {data.paymentMethods.map((method) => <option key={method.id} value={method.id}>{method.name}</option>)}
         </SelectField>
         {selectedPaymentMethod && <div className="rounded-lg border bg-muted/40 p-3 text-sm"><b className="block">{selectedPaymentMethod.name}</b><p className="mt-1 whitespace-pre-line text-muted-foreground">{selectedPaymentMethod.details}</p></div>}
+        <Field label="رابط صورة الوصل (مطلوب)" type="url" value={topup.receiptUrl} onChange={(event) => setTopup({ ...topup, receiptUrl: event.target.value })} placeholder="https://... صورة الحوالة" required />
         <Field label="ملاحظة (اختياري)" value={topup.note} onChange={(event) => setTopup({ ...topup, note: event.target.value })} placeholder="مثال: شحن أسبوعي" />
         <Button type="submit" disabled={topupRequest.isPending || !selectedPaymentMethod}><CircleDollarSign size={17} />{topupRequest.isPending ? 'جارٍ الإرسال...' : 'إرسال طلب الشحن'}</Button>
         <Feedback text={topupFeedback} error={topupFeedback.startsWith('تعذر')} />

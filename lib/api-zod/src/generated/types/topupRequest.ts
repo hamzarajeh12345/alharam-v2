@@ -15,6 +15,8 @@ export interface TopupRequest {
   note?: string;
   paymentMethodName: string;
   paymentMethodDetails: string;
+  /** @minLength 1 */
+  receiptUrl?: string;
   status: TopupRequestStatus;
   createdAt: string;
 }

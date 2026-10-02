@@ -1,6 +1,12 @@
 import { logger } from "./logger";
 import { commissionFor, getState, normalizePhone, recordCommission, updateStateAtomically } from "./shahm-state";
-import { deleteGreenApiMessage, getGreenApiMessage, isGreenApiGroupAdmin, resolveGreenApiGroupPhone } from "./green-api";
+import {
+  deleteGreenApiMessage,
+  getGreenApiMessage,
+  isGreenApiGroupAdmin,
+  resolveGreenApiGroupPhone,
+  sendGreenApiMessage,
+} from "./green-api";
 
 type JsonObject = Record<string, unknown>;
 type CachedRequest = { category: "passengers" | "orders"; price: number; producerPhone: string; createdAt: number };
@@ -92,7 +98,7 @@ function parsePrice(text: string): number | null {
 
 function parseCategory(text: string): CachedRequest["category"] | null {
   const normalized = normalizeMessageText(text);
-  const passenger = ["راكب", "ركاب", "برايفت", "private", "خاص"].some((word) => normalized.includes(word));
+  const passenger = ["راكب", "ركاب", "برايفت", "private", "خاص", "حمل", "بنت", "شب", "استقبال", "ارسال", "إرسال"].some((word) => normalized.includes(word));
   const order = normalized.includes("اوردر") || normalized.includes("order");
   if (passenger === order) return null;
   return passenger ? "passengers" : "orders";
@@ -124,6 +130,14 @@ function rememberRequest(key: string, request: CachedRequest): void {
     if (oldestKey) requestCache.delete(oldestKey);
   }
   requestCache.set(key, request);
+}
+
+async function announceDeletionReason(chatId: string, senderPhone: string, reason: string): Promise<void> {
+  try {
+    await sendGreenApiMessage(chatId, `⚠️ تم حذف رسالة ${senderPhone} — السبب: ${reason}`);
+  } catch (err) {
+    logger.warn({ err }, "Could not announce deletion reason in the group");
+  }
 }
 
 async function deleteWithRetry(chatId: string, messageId: string, attempts = 5): Promise<boolean> {
@@ -238,6 +252,11 @@ async function handleGreenApiWebhook(payload: unknown): Promise<void> {
           : "low-balance";
     logger.info({ reason }, "Deleting group message by sender policy");
     await deleteWithRetry(chatId, messageId, 3);
+    const deletionReason =
+      reason === "low-balance" ? "الرصيد لا يكفي — اشحن محفظتك أولًا"
+      : reason === "removed-from-group" ? "محفظتك موقوفة — راجع المحاسب أو الإدارة"
+      : "الحساب غير مسجل ككابتن في النظام";
+    await announceDeletionReason(chatId, senderPhone, deletionReason);
     return;
   }
 
@@ -253,14 +272,17 @@ async function handleGreenApiWebhook(payload: unknown): Promise<void> {
       const producer = findCaptainByNormalizedPhone(current, confirmation.producerPhone);
       if (!consumer || !producer || consumer.balance < confirmation.commission) {
         confirmation.status = "rejected";
-        return "rejected" as const;
+        return { rejected: true as const, consumerPhone: confirmation.consumerPhone };
       }
       recordCommission(current, consumer, producer, confirmation.category, confirmation.price, "automatic");
       confirmation.status = "settled";
       return "settled" as const;
     });
     logger.info({ result, targetId }, "Processed inventory confirmation reaction");
-    if (result === "rejected") await deleteWithRetry(chatId, targetId, 3);
+    if (typeof result === "object" && result.rejected) {
+      await deleteWithRetry(chatId, targetId, 3);
+      await announceDeletionReason(chatId, result.consumerPhone, "الرصيد لا يكفي لخصم العمولة");
+    }
     return;
   }
   if (!["textMessage", "extendedTextMessage", "quotedMessage"].includes(messageType)) return;
@@ -308,6 +330,7 @@ async function handleGreenApiWebhook(payload: unknown): Promise<void> {
       if (actor.balance < commission) {
         logger.info({ balance: actor.balance, commission }, "Deleting order reply because captain balance cannot cover commission");
         await deleteWithRetry(chatId, messageId, 3);
+        await announceDeletionReason(chatId, senderPhone, actor.balance <= 0 ? "لا يوجد رصيد في محفظتك — اشحن أولًا" : "الرصيد لا يكفي لخصم العمولة");
         return;
       }
       logger.info({ balance: actor.balance, commission }, "Captain balance covers order commission");
@@ -333,6 +356,7 @@ async function handleGreenApiWebhook(payload: unknown): Promise<void> {
     }
     logger.info("Deleting quoted reply because its request amount could not be verified");
     await deleteWithRetry(chatId, messageId, 3);
+    await announceDeletionReason(chatId, senderPhone, "لم يتم التحقق من سعر الطلب في الرسالة المقتبسة");
     return;
   }
 
@@ -342,6 +366,7 @@ async function handleGreenApiWebhook(payload: unknown): Promise<void> {
   if (actor.balance < commission) {
     logger.info({ balance: actor.balance, commission }, "Deleting inventory request because captain balance cannot cover commission");
     await deleteWithRetry(chatId, messageId, 3);
+    await announceDeletionReason(chatId, senderPhone, actor.balance <= 0 ? "لا يوجد رصيد في محفظتك — اشحن أولًا" : "الرصيد لا يكفي لخصم العمولة");
     return;
   }
   await updateStateAtomically((current) => {

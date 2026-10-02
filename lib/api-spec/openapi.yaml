@@ -426,6 +426,24 @@ paths:
                 $ref: "#/components/schemas/MessageResponse"
         "404":
           $ref: "#/components/responses/NotFound"
+  /accountant/signup-requests:
+    get:
+      operationId: getAccountantSignupRequests
+      tags: [accountant]
+      security:
+        - sessionToken: []
+      summary: List pending captain signup requests for accountants (read-only)
+      responses:
+        "200":
+          description: Pending signup requests
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SignupRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
   /accountant/topup-requests:
     get:
       operationId: getAccountantTopupRequests

@@ -12,4 +12,6 @@ export interface TopupRequestInput {
   note?: string;
   /** @minLength 1 */
   paymentMethodId: string;
+  /** @minLength 1 */
+  receiptUrl: string;
 }

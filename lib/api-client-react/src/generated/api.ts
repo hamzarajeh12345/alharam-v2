@@ -2054,6 +2054,83 @@ export const useRejectTopupRequest = <TError = ErrorType<NotFoundResponse>,
       return useMutation(getRejectTopupRequestMutationOptions(options));
     }
 
+export const getGetAccountantSignupRequestsUrl = () => {
+
+
+
+
+  return `/api/accountant/signup-requests`
+}
+
+/**
+ * @summary List pending captain signup requests for accountants (read-only)
+ */
+export const getAccountantSignupRequests = async ( options?: Parameters<typeof customFetch>[1]): Promise<SignupRequest[]> => {
+
+  return customFetch<SignupRequest[]>(getGetAccountantSignupRequestsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAccountantSignupRequestsQueryKey = () => {
+    return [
+    `/api/accountant/signup-requests`
+    ] as const;
+    }
+
+
+export const getGetAccountantSignupRequestsQueryOptions = <TData = Awaited<ReturnType<typeof getAccountantSignupRequests>>, TError = ErrorType<UnauthorizedResponse>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAccountantSignupRequests>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAccountantSignupRequestsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAccountantSignupRequests>>> = ({ signal }) => getAccountantSignupRequests({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAccountantSignupRequests>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetAccountantSignupRequestsQueryResult = NonNullable<Awaited<ReturnType<typeof getAccountantSignupRequests>>>
+export type GetAccountantSignupRequestsQueryError = ErrorType<UnauthorizedResponse>
+
+
+/**
+ * @summary List pending captain signup requests for accountants (read-only)
+ */
+
+export function useGetAccountantSignupRequests<TData = Awaited<ReturnType<typeof getAccountantSignupRequests>>, TError = ErrorType<UnauthorizedResponse>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAccountantSignupRequests>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetAccountantSignupRequestsQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
 export const getGetAccountantTopupRequestsUrl = () => {
 
 

@@ -333,6 +333,8 @@ export interface TopupRequestInput {
   note?: string;
   /** @minLength 1 */
   paymentMethodId: string;
+  /** @minLength 1 */
+  receiptUrl: string;
 }
 
 export type TopupRequestStatus = typeof TopupRequestStatus[keyof typeof TopupRequestStatus];
@@ -352,6 +354,8 @@ export interface TopupRequest {
   note?: string;
   paymentMethodName: string;
   paymentMethodDetails: string;
+  /** @minLength 1 */
+  receiptUrl?: string;
   status: TopupRequestStatus;
   createdAt: string;
 }

@@ -96,6 +96,7 @@ export type TopupRequest = {
   phone: string;
   amount: number;
   note: string;
+  receiptUrl?: string;
   paymentMethodId?: string;
   paymentMethodName?: string;
   paymentMethodDetails?: string;

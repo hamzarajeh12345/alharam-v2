@@ -8,6 +8,7 @@ import {
   useAccountantRemoveFromGroup,
   useCreateCommissionEntry,
   useGetAccountantMe,
+  useGetAccountantSignupRequests,
   useGetAccountantTopupRequests,
   useSendAccountantBalance,
 } from '@workspace/api-client-react';
@@ -28,6 +29,7 @@ import {
   TopupRow,
 } from '@/components/shahm-ui';
 import type { TopupRequest } from '@workspace/api-client-react';
+import { SignupRow } from '@/components/shahm-ui';
 
 export default function Accountant() {
   const me = useGetAccountantMe({ query: { queryKey: getGetAccountantMeQueryKey(), retry: 1 } });
@@ -35,6 +37,7 @@ export default function Accountant() {
   const commission = useCreateCommissionEntry();
   const remove = useAccountantRemoveFromGroup();
   const topupRequests = useGetAccountantTopupRequests({ query: { queryKey: getGetAccountantTopupRequestsQueryKey(), retry: 1 } });
+  const signupRequests = useGetAccountantSignupRequests({ query: { queryKey: getGetAccountantSignupRequestsQueryKey(), retry: 1 } });
   const approveTopup = useAccountantApproveTopupRequest();
   const rejectTopup = useAccountantRejectTopupRequest();
   const resolveTopup = (request: TopupRequest, approveRequest: boolean) => {
@@ -143,6 +146,11 @@ export default function Accountant() {
           <p className="mt-3 text-xs leading-6 text-muted-foreground">طلبات الشحن تظهر للإدارة والمحاسب. إذا اعتمدها المحاسب يُخصم المبلغ من محفظته ويُسجل بالسالب؛ اعتماد الإدارة لا يخصم من محفظة المحاسب.</p>
         </Panel>
         <Panel>
+          <SectionTitle eyebrow="طلبات الانضمام" title="انضمام كباتن جدد" action={<Button variant="soft" onClick={() => signupRequests.refetch()} disabled={signupRequests.isFetching}><RefreshCw size={16} />{signupRequests.isFetching ? 'جارٍ التحديث...' : 'تحديث'}</Button>} />
+          {signupRequests.isLoading ? <Loading /> : signupRequests.isError ? <div className="flex items-center justify-between gap-4"><p className="font-bold text-destructive">تعذر تحميل طلبات الانضمام.</p><Button variant="soft" onClick={() => signupRequests.refetch()}><RefreshCw size={16} />إعادة المحاولة</Button></div> : signupRequests.data?.length ? <div className="grid gap-3">{signupRequests.data.map((request) => <SignupRow key={request.id} request={request} onApprove={() => {}} onReject={() => {}} disabled />)}</div> : <Empty text="لا توجد طلبات انضمام معلقة" />}
+          <p className="mt-3 text-xs leading-6 text-muted-foreground">الموافقة على طلبات الانضمام من صلاحية الإدارة؛ هنا للمحاسب عرض فقط.</p>
+        </Panel>
+        <Panel>
           <SectionTitle eyebrow="تحويل مباشر" title="إرسال رصيد" />
           <form id="transfer" onSubmit={submitTransfer} className="grid gap-3">
             <Field label="رقم الكابتن" value={transfer.phone} onChange={(event) => setTransfer({ ...transfer, phone: event.target.value })} required />
@@ -157,7 +165,7 @@ export default function Accountant() {
             <Field label="رقم المنتج (صاحب الطلب)" type="tel" value={entry.producerPhone} onChange={(event) => setEntry({ ...entry, producerPhone: event.target.value })} required />
             <Field label="رقم المستهلك" type="tel" value={entry.consumerPhone} onChange={(event) => setEntry({ ...entry, consumerPhone: event.target.value })} required />
             <SelectField label="نوع الطلب" value={entry.category} onChange={(event) => setEntry({ ...entry, category: event.target.value as typeof entry.category })}>
-              <option value="passengers">برايفت</option>
+              <option value="passengers">راكب / برايفت / شب / بنت / إرسال / استقبال / حمل</option>
               <option value="orders">أوردر</option>
             </SelectField>
             <Field label="سعر الطلب (د.أ)" type="number" min="0.01" step="0.01" value={entry.price} onChange={(event) => setEntry({ ...entry, price: event.target.value })} required />
