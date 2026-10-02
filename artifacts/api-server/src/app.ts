@@ -78,7 +78,7 @@ app.use((_req, res, next) => {
   res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
   res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
 const pathname = _req.path;
-  const isPrivatePath =
+const isPrivatePath =
     pathname === "/admin" || pathname.startsWith("/admin/") ||
     pathname === "/accountant" || pathname.startsWith("/accountant/") ||
     pathname.startsWith("/api/admin/") || pathname.startsWith("/api/accountant/");
@@ -86,8 +86,8 @@ const pathname = _req.path;
     res.setHeader("X-Robots-Tag", "noindex, nofollow, noarchive, nosnippet");
     res.setHeader("Cache-Control", "no-store, private");
   } else if (pathname.startsWith("/api/")) {
-    res.setHeader("Cache-Control", "no-store");
-  }
+      res.setHeader("Cache-Control", "no-store");
+    }
   if (process.env.NODE_ENV === "production") {
     res.setHeader("Strict-Transport-Security", "max-age=31536000");
     res.setHeader(
@@ -124,21 +124,17 @@ app.use("/api/admin", rateLimit(120, 15 * 60_000));
 app.use("/api", (req, res, next) => {
   const path = req.path;
   const captainOnlyRoute =
-    (path === "/green-api/webhook" && req.method === "POST") ||
     (path === "/healthz" && req.method === "GET") ||
     (path === "/signup" && req.method === "POST") ||
     (path === "/captain/login" && req.method === "POST") ||
-    (path === "/captain/me" && req.method === "GET") ||
-    (path === "/captain/topup-requests" && req.method === "POST");
-  // POST /api/signup is public in every portal mode so captains can request
-  // accounts from either frontend.
-  const signupAllowed = path === "/signup" && req.method === "POST";
+    (path === "/captain/me" && req.method === "GET");
   const staffOnlyRoute =
-    !path.startsWith("/captain/") ||
-    (path === "/captain/login" && req.method === "POST");
+    path === "/signup" ||
+    path.startsWith("/captain/");
+
   if (
-    (portalMode === "captain" && !captainOnlyRoute && !signupAllowed) ||
-    (portalMode === "staff" && !staffOnlyRoute && !signupAllowed)
+    (portalMode === "captain" && !captainOnlyRoute) ||
+    (portalMode === "staff" && staffOnlyRoute)
   ) {
     res.status(404).json({ error: "Not found" });
     return;
@@ -165,9 +161,7 @@ app.use((req, res, next) => {
     path === "/admin" ||
     path.startsWith("/admin/") ||
     path === "/accountant" ||
-    path.startsWith("/accountant/") ||
-    path === "/signup" ||
-    path.startsWith("/captain/");
+    path.startsWith("/accountant/");
   if (
     (portalMode === "captain" && !captainOnlyPath) ||
     (portalMode === "staff" && !staffOnlyPath)
