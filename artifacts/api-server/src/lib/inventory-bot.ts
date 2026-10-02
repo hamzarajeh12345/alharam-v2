@@ -98,7 +98,7 @@ function parsePrice(text: string): number | null {
 
 function parseCategory(text: string): CachedRequest["category"] | null {
   const normalized = normalizeMessageText(text);
-  const passenger = ["راكب", "ركاب", "برايفت", "private", "خاص", "حمل", "بنت", "شب", "استقبال", "ارسال", "إرسال"].some((word) => normalized.includes(word));
+  const passenger = ["راكب", "راكبين", "ركاب", "برايفت", "private", "خاص", "حمل", "بنت", "شب", "استقبال", "ارسال"].some((word) => normalized.includes(word));
   const order = normalized.includes("اوردر") || normalized.includes("order");
   if (passenger === order) return null;
   return passenger ? "passengers" : "orders";
@@ -137,6 +137,27 @@ async function announceDeletionReason(chatId: string, senderPhone: string, reaso
     await sendGreenApiMessage(chatId, `⚠️ تم حذف رسالة ${senderPhone} — السبب: ${reason}`);
   } catch (err) {
     logger.warn({ err }, "Could not announce deletion reason in the group");
+  }
+}
+
+async function announceUncountedCommission(
+  chatId: string,
+  consumerPhone: string,
+  balance: number | null,
+  commission: number,
+  quotedMessageId?: string,
+): Promise<void> {
+  try {
+    const explanation = balance === null
+      ? "تعذر العثور على أحد الحسابات المرتبطة بالطلب"
+      : `رصيده ${balance} د.أ والعمولة ${commission} د.أ`;
+    await sendGreenApiMessage(
+      chatId,
+      `⚠️ لم تُحتسب العملية على ${consumerPhone}: ${explanation}. اشحن المحفظة ثم أعد الرد بكلمة «تم».`,
+      quotedMessageId,
+    );
+  } catch (err) {
+    logger.warn({ err, consumerPhone }, "Could not announce an uncounted inventory commission");
   }
 }
 
@@ -270,9 +291,25 @@ async function handleGreenApiWebhook(payload: unknown): Promise<void> {
       if (!confirmation || normalizePhone(confirmation.producerPhone) !== senderPhone) return "ignored" as const;
       const consumer = findCaptainByNormalizedPhone(current, confirmation.consumerPhone);
       const producer = findCaptainByNormalizedPhone(current, confirmation.producerPhone);
-      if (!consumer || !producer || consumer.balance < confirmation.commission) {
+      const commission = commissionFor(current, confirmation.category, confirmation.price);
+      confirmation.commission = commission;
+      if (!consumer || !producer) {
         confirmation.status = "rejected";
-        return { rejected: true as const, consumerPhone: confirmation.consumerPhone };
+        return {
+          rejected: true as const,
+          consumerPhone: confirmation.consumerPhone,
+          balance: consumer?.balance ?? null,
+          commission,
+        };
+      }
+      if (consumer.balance < commission) {
+        confirmation.status = "rejected";
+        return {
+          rejected: true as const,
+          consumerPhone: confirmation.consumerPhone,
+          balance: consumer.balance,
+          commission,
+        };
       }
       recordCommission(current, consumer, producer, confirmation.category, confirmation.price, "automatic");
       confirmation.status = "settled";
@@ -280,8 +317,13 @@ async function handleGreenApiWebhook(payload: unknown): Promise<void> {
     });
     logger.info({ result, targetId }, "Processed inventory confirmation reaction");
     if (typeof result === "object" && result.rejected) {
-      await deleteWithRetry(chatId, targetId, 3);
-      await announceDeletionReason(chatId, result.consumerPhone, "الرصيد لا يكفي لخصم العمولة");
+      const confirmation = state.inventoryConfirmations.find((entry) => entry.messageId === targetId);
+      if (result.balance !== null && result.balance < MINIMUM_GROUP_BALANCE && confirmation) {
+        await deleteWithRetry(chatId, confirmation.messageId, 3);
+        await announceDeletionReason(chatId, result.consumerPhone, "الرصيد أقل من 0.75 د.أ");
+      } else {
+        await announceUncountedCommission(chatId, result.consumerPhone, result.balance, result.commission, confirmation?.messageId);
+      }
     }
     return;
   }
@@ -328,9 +370,10 @@ async function handleGreenApiWebhook(payload: unknown): Promise<void> {
     if (request) {
       const commission = commissionFor(state, request.category, request.price);
       if (actor.balance < commission) {
-        logger.info({ balance: actor.balance, commission }, "Deleting order reply because captain balance cannot cover commission");
-        await deleteWithRetry(chatId, messageId, 3);
-        await announceDeletionReason(chatId, senderPhone, actor.balance <= 0 ? "لا يوجد رصيد في محفظتك — اشحن أولًا" : "الرصيد لا يكفي لخصم العمولة");
+        logger.info({ balance: actor.balance, commission }, "Keeping inventory reply but not counting it because balance cannot cover commission");
+        if (normalizeMessageText(text) === "تم") {
+          await announceUncountedCommission(chatId, senderPhone, actor.balance, commission, messageId);
+        }
         return;
       }
       logger.info({ balance: actor.balance, commission }, "Captain balance covers order commission");
@@ -343,10 +386,11 @@ async function handleGreenApiWebhook(payload: unknown): Promise<void> {
           if (current.inventoryConfirmations.some((entry) => entry.messageId === messageId)) return;
           const durableRequest = current.inventoryRequests.find((entry) => entry.messageId === quotedId && entry.chatId === chatId);
           if (!durableRequest) return;
+          const confirmationCommission = commissionFor(current, durableRequest.category, durableRequest.price);
           current.inventoryConfirmations.unshift({
             messageId, requestMessageId: quotedId, consumerPhone: senderPhone,
             producerPhone: durableRequest.producerPhone, category: durableRequest.category,
-            price: durableRequest.price, commission: durableRequest.commission,
+            price: durableRequest.price, commission: confirmationCommission,
             status: "pending", deleteCompleted: false, notificationCompleted: false,
             rejectionMessage: "", createdAt: new Date().toISOString(),
           });
@@ -363,12 +407,7 @@ async function handleGreenApiWebhook(payload: unknown): Promise<void> {
   const request = parseRequest(text, senderPhone);
   if (!request) return;
   const commission = commissionFor(state, request.category, request.price);
-  if (actor.balance < commission) {
-    logger.info({ balance: actor.balance, commission }, "Deleting inventory request because captain balance cannot cover commission");
-    await deleteWithRetry(chatId, messageId, 3);
-    await announceDeletionReason(chatId, senderPhone, actor.balance <= 0 ? "لا يوجد رصيد في محفظتك — اشحن أولًا" : "الرصيد لا يكفي لخصم العمولة");
-    return;
-  }
+  logger.info({ balance: actor.balance, commission }, "Accepting inventory request when producer meets the minimum balance");
   await updateStateAtomically((current) => {
     if (current.inventoryRequests.some((entry) => entry.messageId === messageId && entry.chatId === chatId)) return;
     current.inventoryRequests.unshift({

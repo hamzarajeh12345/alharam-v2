@@ -106,6 +106,8 @@ export type TopupRequest = {
 };
 
 export const GROUP_FLOOR_FEE_PER_CAPTAIN = 0.5;
+export const PASSENGER_COMMISSION_PER_FIVE = 0.75;
+export const ORDER_COMMISSION_PER_ORDER = 1;
 
 export const money = (value: unknown): number =>
   Math.round(Number(value || 0) * 100) / 100;
@@ -132,8 +134,8 @@ export function defaultState(): ShahmState {
       groupId: "",
       groupLink: "",
       whatsappNumber: "",
-      passengerCommission: 0.75,
-      orderCommission: 1,
+      passengerCommission: PASSENGER_COMMISSION_PER_FIVE,
+      orderCommission: ORDER_COMMISSION_PER_ORDER,
       groupFloorFee: GROUP_FLOOR_FEE_PER_CAPTAIN,
       lastGroupFloorChargeWeek: "",
       paymentMethods: [],
@@ -171,8 +173,8 @@ function normalizeState(value: unknown): ShahmState {
     settings: {
       ...defaults.settings,
       ...(stored.settings || {}),
-      passengerCommission: money(stored.settings?.passengerCommission ?? defaults.settings.passengerCommission),
-      orderCommission: money(stored.settings?.orderCommission ?? defaults.settings.orderCommission),
+      passengerCommission: PASSENGER_COMMISSION_PER_FIVE,
+      orderCommission: ORDER_COMMISSION_PER_ORDER,
       groupFloorFee: GROUP_FLOOR_FEE_PER_CAPTAIN,
       lastGroupFloorChargeWeek: stored.settings?.lastGroupFloorChargeWeek || "",
       paymentMethods: Array.isArray(stored.settings?.paymentMethods)
@@ -305,17 +307,12 @@ export function commissionFor(
   category: CommissionCategory,
   price: number,
 ): number {
-  const rate =
-    category === "passengers"
-      ? state.settings.passengerCommission
-      : state.settings.orderCommission;
-  return money(roundedCommissionQuantity(price) * rate);
+  if (category === "orders") return state.settings.orderCommission;
+  return money((roundedCommissionQuantity(price) / 5) * state.settings.passengerCommission);
 }
 
 export function roundedCommissionQuantity(price: number): number {
-  // Commission is counted in five-unit groups. Keep one group as the minimum
-  // so small valid orders still incur the configured minimum commission.
-  return Math.max(5, Math.round(price / 25) * 5);
+  return Math.max(5, Math.ceil((Math.round(price) - 4) / 4) * 5);
 }
 
 export function recordCommission(

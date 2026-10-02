@@ -63,6 +63,8 @@ import {
   type TopupRequest,
   commissionFor,
   commissionQuantity,
+  ORDER_COMMISSION_PER_ORDER,
+  PASSENGER_COMMISSION_PER_FIVE,
   recordCommission,
 } from "../lib/shahm-state";
 import {
@@ -341,12 +343,8 @@ router.post("/admin/settings", async (req, res): Promise<void> => {
   if (input.whatsappNumber !== undefined) {
     state.settings.whatsappNumber = normalizePhone(input.whatsappNumber);
   }
-  if (input.passengerCommission !== undefined) {
-    state.settings.passengerCommission = money(Math.max(0, input.passengerCommission));
-  }
-  if (input.orderCommission !== undefined) {
-    state.settings.orderCommission = money(Math.max(0, input.orderCommission));
-  }
+  state.settings.passengerCommission = PASSENGER_COMMISSION_PER_FIVE;
+  state.settings.orderCommission = ORDER_COMMISSION_PER_ORDER;
   if (input.paymentMethods !== undefined) {
     const paymentMethods: PaymentMethod[] = input.paymentMethods.map((method) => ({
       id: method.id.trim(),
