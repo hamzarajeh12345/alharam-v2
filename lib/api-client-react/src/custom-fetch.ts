@@ -337,11 +337,10 @@ export async function customFetch<T = unknown>(
 
   const headers = mergeHeaders(isRequest(input) ? input.headers : undefined, headersInit);
 
-  // Shahm keeps the active session in localStorage so browser refreshes remain
-  // authenticated. Header names intentionally mirror the API contract.
+  // Match the session storage used by the role login and access guard.
   if (typeof window !== "undefined") {
-    const token = window.localStorage.getItem("shahm_token");
-    const adminKey = window.localStorage.getItem("shahm_admin_key");
+    const token = window.sessionStorage.getItem("shahm_token");
+    const adminKey = window.sessionStorage.getItem("shahm_admin_key");
     if (token && !headers.has("x-token")) headers.set("x-token", token);
     if (adminKey && !headers.has("x-admin-key")) headers.set("x-admin-key", adminKey);
   }
