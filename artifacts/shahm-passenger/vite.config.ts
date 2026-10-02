@@ -23,10 +23,6 @@ const allowedHosts = process.env.VITE_ALLOWED_HOSTS
 if (portalMode !== 'captain' && portalMode !== 'staff') {
   throw new Error('PORTAL_MODE must be either "captain" or "staff"');
 }
-const allowedHosts = process.env.VITE_ALLOWED_HOSTS
-  ?.split(',')
-  .map((host) => host.trim())
-  .filter(Boolean);
 
 export default defineConfig({
   base: basePath,
