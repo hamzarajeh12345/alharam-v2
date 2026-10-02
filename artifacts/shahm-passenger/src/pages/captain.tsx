@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { BarChart3, CircleDollarSign, RefreshCw, Users, WalletCards } from 'lucide-react';
+import { useLocation } from 'wouter';
 import {
   getGetCaptainMeQueryKey,
   useCreateTopupRequest,
@@ -11,8 +12,19 @@ import {
   Button, Empty, Field, Feedback, LedgerRows, Loading, Metric, money, Panel, SectionTitle,
   SelectField,
 } from '@/components/shahm-ui';
+import { clearSession } from '@/lib/access';
+
+function isUnauthorized(error: unknown): boolean {
+  return Boolean(
+    error &&
+      typeof error === 'object' &&
+      'status' in error &&
+      error.status === 401,
+  );
+}
 
 export default function Captain() {
+  const [, setLocation] = useLocation();
   const me = useGetCaptainMe({ query: { queryKey: getGetCaptainMeQueryKey(), retry: 1 } });
   const topupRequest = useCreateTopupRequest();
   const uploadImage = useUploadReceiptImage();
@@ -24,6 +36,13 @@ export default function Captain() {
     setTopupFeedback(text);
     window.setTimeout(() => setTopupFeedback(''), 4000);
   };
+
+  useEffect(() => {
+    if (me.isError && isUnauthorized(me.error)) {
+      clearSession();
+      setLocation('/captain/login');
+    }
+  }, [me.error, me.isError, setLocation]);
 
   if (me.isLoading) return <Shell role="captain" title="محفظتي"><Loading lines={6} /></Shell>;
   if (me.isError || !me.data) return <Shell role="captain" title="محفظتي"><Panel><p className="font-bold text-destructive">تعذر تحميل الملف المالي.</p><Button className="mt-3" onClick={() => me.refetch()}><RefreshCw size={16} />إعادة المحاولة</Button></Panel></Shell>;
