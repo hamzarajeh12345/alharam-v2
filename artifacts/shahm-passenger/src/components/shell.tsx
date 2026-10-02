@@ -12,7 +12,7 @@ export function Shell({ children, role, title }: { children: ReactNode; role: Ap
     ? [{ href: '/admin', label: 'نظرة عامة', icon: BarChart3 }, { href: '/admin?view=accounts', label: 'الحسابات والأرصدة', icon: Users }, { href: '/admin?view=inventory', label: 'جرد الجروب', icon: ClipboardList }, { href: '/admin?view=settings', label: 'العمولات والبوت', icon: Settings2 }, { href: '/admin?view=approvals', label: 'طلبات الانضمام', icon: UserPlus }, { href: '/admin?view=ledger', label: 'سجل الحركة', icon: Activity }]
     : role === 'accountant'
       ? [{ href: '/accountant', label: 'المحفظة', icon: WalletCards }, { href: '/accountant#transfer', label: 'تحويل رصيد', icon: ArrowUpRight }, { href: '/accountant#commission', label: 'إضافة عمولة', icon: Plus }]
-      : [{ href: '/captain', label: 'ملفي المالي', icon: WalletCards }, { href: '/captain#ledger', label: 'سجل العمليات', icon: Activity }];
+      : [{ href: '/captain', label: 'ملفي المالي', icon: WalletCards }, { href: '/captain#topup', label: 'طلب شحن رصيد', icon: Plus }, { href: '/captain#ledger', label: 'سجل العمليات', icon: Activity }];
   const logout = () => { clearSession(); setLocation(`/${role}/login`); };
   return <div className="shahm-background min-h-[100dvh] bg-background">
     <aside className={`fixed inset-y-0 right-0 z-30 w-72 border-l bg-card p-5 transition-transform md:translate-x-0 ${mobileOpen ? 'translate-x-0' : 'translate-x-full'}`}>
