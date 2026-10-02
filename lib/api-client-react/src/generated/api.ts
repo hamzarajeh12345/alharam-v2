@@ -49,7 +49,9 @@ import type {
   SignupRequest,
   TopupRequest,
   TopupRequestInput,
-  UnauthorizedResponse
+  UnauthorizedResponse,
+  UploadReceiptImage201,
+  UploadReceiptImageBody
 } from './api.schemas';
 
 import { customFetch } from '../custom-fetch';
@@ -1740,6 +1742,94 @@ export function useGetSignupRequests<TData = Awaited<ReturnType<typeof getSignup
 
 
 
+
+export const getUploadReceiptImageUrl = () => {
+
+
+
+
+  return `/api/captain/topup-requests/receipt`
+}
+
+/**
+ * @summary Upload a receipt image and return its serving URL
+ */
+export const uploadReceiptImage = async (uploadReceiptImageBody: UploadReceiptImageBody, options?: Parameters<typeof customFetch>[1]): Promise<UploadReceiptImage201> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<UploadReceiptImage201>(getUploadReceiptImageUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(uploadReceiptImageBody)
+  }
+);}
+
+
+
+
+
+export const getUploadReceiptImageMutationKey = () => ['uploadReceiptImage'] as const;
+
+export const getUploadReceiptImageMutationOptions = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof uploadReceiptImage>>, TError,UploadReceiptImageMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof uploadReceiptImage>>, TError,UploadReceiptImageMutationVariables, TContext> => {
+
+const mutationKey = getUploadReceiptImageMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof uploadReceiptImage>>, UploadReceiptImageMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  uploadReceiptImage(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UploadReceiptImageMutationResult = NonNullable<Awaited<ReturnType<typeof uploadReceiptImage>>>
+    export type UploadReceiptImageMutationBody = BodyType<UploadReceiptImageBody>
+    export type UploadReceiptImageMutationError = ErrorType<BadRequestResponse | UnauthorizedResponse>
+    export type UploadReceiptImageMutationVariables = {data: BodyType<UploadReceiptImageBody>}
+
+    /**
+ * @summary Upload a receipt image and return its serving URL
+ */
+export const useUploadReceiptImage = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof uploadReceiptImage>>, TError,UploadReceiptImageMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof uploadReceiptImage>>,
+        TError,
+        UploadReceiptImageMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUploadReceiptImageMutationOptions(options));
+    }
 
 export const getCreateTopupRequestUrl = () => {
 

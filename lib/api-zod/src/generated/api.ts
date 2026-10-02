@@ -503,6 +503,22 @@ export const GetSignupRequestsResponse = zod.array(GetSignupRequestsResponseItem
 
 
 /**
+ * @summary Upload a receipt image and return its serving URL
+ */
+
+
+
+export const UploadReceiptImageBody = zod.object({
+  "dataUrl": zod.string().min(1)
+})
+
+export const UploadReceiptImageResponse = zod.object({
+  "ok": zod.boolean(),
+  "url": zod.string()
+})
+
+
+/**
  * @summary Submit a wallet top-up request to the admin room
  */
 export const createTopupRequestBodyAmountExclusiveMin = 0;

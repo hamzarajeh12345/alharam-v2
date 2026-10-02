@@ -358,6 +358,39 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/SignupRequest"
+  /captain/topup-requests/receipt:
+    post:
+      operationId: uploadReceiptImage
+      tags: [captain]
+      security:
+        - sessionToken: []
+      summary: Upload a receipt image and return its serving URL
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                dataUrl: { type: string, minLength: 1 }
+              required: [dataUrl]
+      responses:
+        "201":
+          description: Image stored
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean }
+                  url: { type: string }
+                required: [ok, url]
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "413":
+          $ref: "#/components/responses/BadRequest"
   /captain/topup-requests:
     post:
       operationId: createTopupRequest

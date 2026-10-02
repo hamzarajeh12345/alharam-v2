@@ -380,3 +380,13 @@ export type NotFoundResponse = Error;
  */
 export type ConflictResponse = Error;
 
+export type UploadReceiptImageBody = {
+  /** @minLength 1 */
+  dataUrl: string;
+};
+
+export type UploadReceiptImage201 = {
+  ok: boolean;
+  url: string;
+};
+

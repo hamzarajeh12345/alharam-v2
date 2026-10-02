@@ -56,3 +56,5 @@ export * from './topupRequest';
 export * from './topupRequestInput';
 export * from './topupRequestStatus';
 export * from './unauthorizedResponse';
+export * from './uploadReceiptImage201';
+export * from './uploadReceiptImageBody';
