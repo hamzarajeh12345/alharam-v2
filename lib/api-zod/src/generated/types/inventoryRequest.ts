@@ -5,12 +5,17 @@
  * Captain wallets, commissions, and WhatsApp group inventory management
  * OpenAPI spec version: 0.1.0
  */
+import type { InventoryRequestCategoriesItem } from './inventoryRequestCategoriesItem';
 import type { InventoryRequestCategory } from './inventoryRequestCategory';
+import type { InventoryRequestItemsItem } from './inventoryRequestItemsItem';
 
 export interface InventoryRequest {
   messageId: string;
   producerPhone: string;
   category: InventoryRequestCategory;
+  categories?: InventoryRequestCategoriesItem[];
+  items?: InventoryRequestItemsItem[];
+  commissionOverride?: number;
   price: number;
   commission: number;
   createdAt: string;

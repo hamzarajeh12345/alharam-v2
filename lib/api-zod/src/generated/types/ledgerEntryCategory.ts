@@ -11,5 +11,6 @@ export type LedgerEntryCategory = typeof LedgerEntryCategory[keyof typeof Ledger
 
 export const LedgerEntryCategory = {
   passengers: 'passengers',
+  rearSeats: 'rearSeats',
   orders: 'orders',
 } as const;

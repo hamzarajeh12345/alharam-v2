@@ -11,5 +11,6 @@ export type InventoryConfirmationCategory = typeof InventoryConfirmationCategory
 
 export const InventoryConfirmationCategory = {
   passengers: 'passengers',
+  rearSeats: 'rearSeats',
   orders: 'orders',
 } as const;

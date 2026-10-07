@@ -14,4 +14,5 @@ export type CaptainProfile = ProfileAccount & {
   stats: Stats;
   ledger: LedgerEntry[];
   paymentMethods: CaptainPaymentMethod[];
+  nameSetupRequired: boolean;
 };

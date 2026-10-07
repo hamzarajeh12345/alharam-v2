@@ -37,6 +37,7 @@ export interface SignupInput {
 
 export interface Stats {
   passengers: number;
+  rearSeats: number;
   orders: number;
   totalCommission: number;
 }
@@ -91,6 +92,7 @@ export type LedgerEntryCategory = typeof LedgerEntryCategory[keyof typeof Ledger
 
 export const LedgerEntryCategory = {
   passengers: 'passengers',
+  rearSeats: 'rearSeats',
   orders: 'orders',
 } as const;
 
@@ -118,10 +120,12 @@ export type CaptainProfile = ProfileAccount & {
   stats: Stats;
   ledger: LedgerEntry[];
   paymentMethods: CaptainPaymentMethod[];
+  nameSetupRequired: boolean;
 };
 
 export type AccountantProfileTotals = {
   passengers: number;
+  rearSeats: number;
   orders: number;
 };
 
@@ -144,10 +148,41 @@ export interface LoginResponse {
   name: string;
   role: string;
   balance: number;
+  nameSetupRequired: boolean;
+}
+
+export interface CaptainNameInput {
+  /**
+     * @minLength 1
+     * @maxLength 120
+     */
+  name: string;
+}
+
+export interface ChangeCaptainPasswordInput {
+  /** @minLength 1 */
+  currentPassword: string;
+  /** @minLength 1 */
+  newPassword: string;
+}
+
+export interface ImportGroupCaptainsResult {
+  createdCount: number;
+  skippedCount: number;
+}
+
+export interface ImportGroupCaptainsInput {
+  /**
+     * @minItems 1
+     * @maxItems 1000
+     * @items.minLength 1
+     */
+  phones: string[];
 }
 
 export type AdminAccountsResponseTotals = {
   passengers: number;
+  rearSeats: number;
   orders: number;
 };
 
@@ -212,6 +247,22 @@ export interface MoneyInput {
   accountType?: MoneyInputAccountType;
 }
 
+export type ResetAccountPasswordInputAccountType = typeof ResetAccountPasswordInputAccountType[keyof typeof ResetAccountPasswordInputAccountType];
+
+
+export const ResetAccountPasswordInputAccountType = {
+  captain: 'captain',
+  accountant: 'accountant',
+} as const;
+
+export interface ResetAccountPasswordInput {
+  /** @minLength 1 */
+  phone: string;
+  accountType: ResetAccountPasswordInputAccountType;
+  /** @minLength 1 */
+  password: string;
+}
+
 export type DeleteAccountInputAccountType = typeof DeleteAccountInputAccountType[keyof typeof DeleteAccountInputAccountType];
 
 
@@ -237,18 +288,65 @@ export interface BotStatus {
   status: string;
 }
 
+export type AdminGroupMembersPreviewMembersItemStatus = typeof AdminGroupMembersPreviewMembersItemStatus[keyof typeof AdminGroupMembersPreviewMembersItemStatus];
+
+
+export const AdminGroupMembersPreviewMembersItemStatus = {
+  unregistered: 'unregistered',
+  captain: 'captain',
+  accountant: 'accountant',
+} as const;
+
+export type AdminGroupMembersPreviewMembersItem = {
+  name: string;
+  phone: string;
+  status: AdminGroupMembersPreviewMembersItemStatus;
+};
+
+export interface AdminGroupMembersPreview {
+  members: AdminGroupMembersPreviewMembersItem[];
+  unregisteredCount: number;
+}
+
 export type InventoryRequestCategory = typeof InventoryRequestCategory[keyof typeof InventoryRequestCategory];
 
 
 export const InventoryRequestCategory = {
   passengers: 'passengers',
+  rearSeats: 'rearSeats',
   orders: 'orders',
 } as const;
+
+export type InventoryRequestCategoriesItem = typeof InventoryRequestCategoriesItem[keyof typeof InventoryRequestCategoriesItem];
+
+
+export const InventoryRequestCategoriesItem = {
+  passengers: 'passengers',
+  rearSeats: 'rearSeats',
+  orders: 'orders',
+} as const;
+
+export type InventoryRequestItemsItemCategory = typeof InventoryRequestItemsItemCategory[keyof typeof InventoryRequestItemsItemCategory];
+
+
+export const InventoryRequestItemsItemCategory = {
+  passengers: 'passengers',
+  rearSeats: 'rearSeats',
+  orders: 'orders',
+} as const;
+
+export type InventoryRequestItemsItem = {
+  category: InventoryRequestItemsItemCategory;
+  price: number;
+};
 
 export interface InventoryRequest {
   messageId: string;
   producerPhone: string;
   category: InventoryRequestCategory;
+  categories?: InventoryRequestCategoriesItem[];
+  items?: InventoryRequestItemsItem[];
+  commissionOverride?: number;
   price: number;
   commission: number;
   createdAt: string;
@@ -259,8 +357,32 @@ export type InventoryConfirmationCategory = typeof InventoryConfirmationCategory
 
 export const InventoryConfirmationCategory = {
   passengers: 'passengers',
+  rearSeats: 'rearSeats',
   orders: 'orders',
 } as const;
+
+export type InventoryConfirmationCategoriesItem = typeof InventoryConfirmationCategoriesItem[keyof typeof InventoryConfirmationCategoriesItem];
+
+
+export const InventoryConfirmationCategoriesItem = {
+  passengers: 'passengers',
+  rearSeats: 'rearSeats',
+  orders: 'orders',
+} as const;
+
+export type InventoryConfirmationItemsItemCategory = typeof InventoryConfirmationItemsItemCategory[keyof typeof InventoryConfirmationItemsItemCategory];
+
+
+export const InventoryConfirmationItemsItemCategory = {
+  passengers: 'passengers',
+  rearSeats: 'rearSeats',
+  orders: 'orders',
+} as const;
+
+export type InventoryConfirmationItemsItem = {
+  category: InventoryConfirmationItemsItemCategory;
+  price: number;
+};
 
 export type InventoryConfirmationStatus = typeof InventoryConfirmationStatus[keyof typeof InventoryConfirmationStatus];
 
@@ -280,6 +402,9 @@ export interface InventoryConfirmation {
   consumerPhone: string;
   producerPhone: string;
   category: InventoryConfirmationCategory;
+  categories?: InventoryConfirmationCategoriesItem[];
+  items?: InventoryConfirmationItemsItem[];
+  commissionOverride?: number;
   price: number;
   commission: number;
   status: InventoryConfirmationStatus;
@@ -296,6 +421,7 @@ export type EntryInputCategory = typeof EntryInputCategory[keyof typeof EntryInp
 
 export const EntryInputCategory = {
   passengers: 'passengers',
+  rearSeats: 'rearSeats',
   orders: 'orders',
 } as const;
 

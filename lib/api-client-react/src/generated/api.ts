@@ -24,18 +24,23 @@ import type {
   Accountant,
   AccountantProfile,
   AdminAccountsResponse,
+  AdminGroupMembersPreview,
   AdminInventoryResponse,
   BadRequestResponse,
   BalanceResponse,
   BotStatus,
   Captain,
+  CaptainNameInput,
   CaptainProfile,
+  ChangeCaptainPasswordInput,
   ConflictResponse,
   DeleteAccountInput,
   EntryInput,
   EntryResponse,
   Error,
   HealthStatus,
+  ImportGroupCaptainsInput,
+  ImportGroupCaptainsResult,
   LedgerEntry,
   LoginInput,
   LoginResponse,
@@ -43,6 +48,7 @@ import type {
   MoneyInput,
   NotFoundResponse,
   PhoneInput,
+  ResetAccountPasswordInput,
   Settings,
   SettingsInput,
   SignupInput,
@@ -500,6 +506,270 @@ export function useGetCaptainMe<TData = Awaited<ReturnType<typeof getCaptainMe>>
 
 
 
+export const getSetCaptainNameUrl = () => {
+
+
+
+
+  return `/api/captain/profile/name`
+}
+
+/**
+ * @summary Set the required profile name for a newly imported captain
+ */
+export const setCaptainName = async (captainNameInput: CaptainNameInput, options?: Parameters<typeof customFetch>[1]): Promise<MessageResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<MessageResponse>(getSetCaptainNameUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(captainNameInput)
+  }
+);}
+
+
+
+
+
+export const getSetCaptainNameMutationKey = () => ['setCaptainName'] as const;
+
+export const getSetCaptainNameMutationOptions = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ConflictResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setCaptainName>>, TError,SetCaptainNameMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof setCaptainName>>, TError,SetCaptainNameMutationVariables, TContext> => {
+
+const mutationKey = getSetCaptainNameMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof setCaptainName>>, SetCaptainNameMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  setCaptainName(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SetCaptainNameMutationResult = NonNullable<Awaited<ReturnType<typeof setCaptainName>>>
+    export type SetCaptainNameMutationBody = BodyType<CaptainNameInput>
+    export type SetCaptainNameMutationError = ErrorType<BadRequestResponse | UnauthorizedResponse | ConflictResponse>
+    export type SetCaptainNameMutationVariables = {data: BodyType<CaptainNameInput>}
+
+    /**
+ * @summary Set the required profile name for a newly imported captain
+ */
+export const useSetCaptainName = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | ConflictResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setCaptainName>>, TError,SetCaptainNameMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof setCaptainName>>,
+        TError,
+        SetCaptainNameMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSetCaptainNameMutationOptions(options));
+    }
+
+export const getChangeCaptainPasswordUrl = () => {
+
+
+
+
+  return `/api/captain/change-password`
+}
+
+/**
+ * @summary Change the signed-in captain's password
+ */
+export const changeCaptainPassword = async (changeCaptainPasswordInput: ChangeCaptainPasswordInput, options?: Parameters<typeof customFetch>[1]): Promise<MessageResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<MessageResponse>(getChangeCaptainPasswordUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(changeCaptainPasswordInput)
+  }
+);}
+
+
+
+
+
+export const getChangeCaptainPasswordMutationKey = () => ['changeCaptainPassword'] as const;
+
+export const getChangeCaptainPasswordMutationOptions = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof changeCaptainPassword>>, TError,ChangeCaptainPasswordMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof changeCaptainPassword>>, TError,ChangeCaptainPasswordMutationVariables, TContext> => {
+
+const mutationKey = getChangeCaptainPasswordMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof changeCaptainPassword>>, ChangeCaptainPasswordMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  changeCaptainPassword(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ChangeCaptainPasswordMutationResult = NonNullable<Awaited<ReturnType<typeof changeCaptainPassword>>>
+    export type ChangeCaptainPasswordMutationBody = BodyType<ChangeCaptainPasswordInput>
+    export type ChangeCaptainPasswordMutationError = ErrorType<BadRequestResponse | UnauthorizedResponse>
+    export type ChangeCaptainPasswordMutationVariables = {data: BodyType<ChangeCaptainPasswordInput>}
+
+    /**
+ * @summary Change the signed-in captain's password
+ */
+export const useChangeCaptainPassword = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof changeCaptainPassword>>, TError,ChangeCaptainPasswordMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof changeCaptainPassword>>,
+        TError,
+        ChangeCaptainPasswordMutationVariables,
+        TContext
+      > => {
+      return useMutation(getChangeCaptainPasswordMutationOptions(options));
+    }
+
+export const getImportGroupCaptainsUrl = () => {
+
+
+
+
+  return `/api/admin/group-members/import-captains`
+}
+
+/**
+ * @summary Create captain accounts for currently unregistered group members
+ */
+export const importGroupCaptains = async (importGroupCaptainsInput: ImportGroupCaptainsInput, options?: Parameters<typeof customFetch>[1]): Promise<ImportGroupCaptainsResult> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<ImportGroupCaptainsResult>(getImportGroupCaptainsUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(importGroupCaptainsInput)
+  }
+);}
+
+
+
+
+
+export const getImportGroupCaptainsMutationKey = () => ['importGroupCaptains'] as const;
+
+export const getImportGroupCaptainsMutationOptions = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | Error>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof importGroupCaptains>>, TError,ImportGroupCaptainsMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof importGroupCaptains>>, TError,ImportGroupCaptainsMutationVariables, TContext> => {
+
+const mutationKey = getImportGroupCaptainsMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof importGroupCaptains>>, ImportGroupCaptainsMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  importGroupCaptains(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ImportGroupCaptainsMutationResult = NonNullable<Awaited<ReturnType<typeof importGroupCaptains>>>
+    export type ImportGroupCaptainsMutationBody = BodyType<ImportGroupCaptainsInput>
+    export type ImportGroupCaptainsMutationError = ErrorType<BadRequestResponse | UnauthorizedResponse | Error>
+    export type ImportGroupCaptainsMutationVariables = {data: BodyType<ImportGroupCaptainsInput>}
+
+    /**
+ * @summary Create captain accounts for currently unregistered group members
+ */
+export const useImportGroupCaptains = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | Error>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof importGroupCaptains>>, TError,ImportGroupCaptainsMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof importGroupCaptains>>,
+        TError,
+        ImportGroupCaptainsMutationVariables,
+        TContext
+      > => {
+      return useMutation(getImportGroupCaptainsMutationOptions(options));
+    }
+
 export const getGetAccountantMeUrl = () => {
 
 
@@ -653,6 +923,330 @@ export function useGetAdminAccounts<TData = Awaited<ReturnType<typeof getAdminAc
 
 
 
+
+export const getResetInventoryStatsUrl = () => {
+
+
+
+
+  return `/api/admin/inventory/reset`
+}
+
+/**
+ * @summary Reset inventory unit totals without changing wallet balances or ledger amounts
+ */
+export const resetInventoryStats = async ( options?: Parameters<typeof customFetch>[1]): Promise<MessageResponse> => {
+
+  return customFetch<MessageResponse>(getResetInventoryStatsUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getResetInventoryStatsMutationKey = () => ['resetInventoryStats'] as const;
+
+export const getResetInventoryStatsMutationOptions = <TError = ErrorType<UnauthorizedResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof resetInventoryStats>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof resetInventoryStats>>, TError,void, TContext> => {
+
+const mutationKey = getResetInventoryStatsMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof resetInventoryStats>>, void> = () => {
+
+
+          return  resetInventoryStats(requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ResetInventoryStatsMutationResult = NonNullable<Awaited<ReturnType<typeof resetInventoryStats>>>
+
+    export type ResetInventoryStatsMutationError = ErrorType<UnauthorizedResponse>
+
+
+    /**
+ * @summary Reset inventory unit totals without changing wallet balances or ledger amounts
+ */
+export const useResetInventoryStats = <TError = ErrorType<UnauthorizedResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof resetInventoryStats>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof resetInventoryStats>>,
+        TError,
+        void,
+        TContext
+      > => {
+      return useMutation(getResetInventoryStatsMutationOptions(options));
+    }
+
+export const getResetAccountantLedgerUrl = () => {
+
+
+
+
+  return `/api/admin/accountants/ledger/reset`
+}
+
+/**
+ * @summary Delete accountant ledger entries without changing wallet balances
+ */
+export const resetAccountantLedger = async ( options?: Parameters<typeof customFetch>[1]): Promise<MessageResponse> => {
+
+  return customFetch<MessageResponse>(getResetAccountantLedgerUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getResetAccountantLedgerMutationKey = () => ['resetAccountantLedger'] as const;
+
+export const getResetAccountantLedgerMutationOptions = <TError = ErrorType<UnauthorizedResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof resetAccountantLedger>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof resetAccountantLedger>>, TError,void, TContext> => {
+
+const mutationKey = getResetAccountantLedgerMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof resetAccountantLedger>>, void> = () => {
+
+
+          return  resetAccountantLedger(requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ResetAccountantLedgerMutationResult = NonNullable<Awaited<ReturnType<typeof resetAccountantLedger>>>
+
+    export type ResetAccountantLedgerMutationError = ErrorType<UnauthorizedResponse>
+
+
+    /**
+ * @summary Delete accountant ledger entries without changing wallet balances
+ */
+export const useResetAccountantLedger = <TError = ErrorType<UnauthorizedResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof resetAccountantLedger>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof resetAccountantLedger>>,
+        TError,
+        void,
+        TContext
+      > => {
+      return useMutation(getResetAccountantLedgerMutationOptions(options));
+    }
+
+export const getResetAccountantAccountUrl = () => {
+
+
+
+
+  return `/api/admin/accountant/reset`
+}
+
+/**
+ * @summary Clear one accountant's history while preserving the account and balance
+ */
+export const resetAccountantAccount = async (deleteAccountInput: DeleteAccountInput, options?: Parameters<typeof customFetch>[1]): Promise<MessageResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<MessageResponse>(getResetAccountantAccountUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(deleteAccountInput)
+  }
+);}
+
+
+
+
+
+export const getResetAccountantAccountMutationKey = () => ['resetAccountantAccount'] as const;
+
+export const getResetAccountantAccountMutationOptions = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | NotFoundResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof resetAccountantAccount>>, TError,ResetAccountantAccountMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof resetAccountantAccount>>, TError,ResetAccountantAccountMutationVariables, TContext> => {
+
+const mutationKey = getResetAccountantAccountMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof resetAccountantAccount>>, ResetAccountantAccountMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  resetAccountantAccount(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ResetAccountantAccountMutationResult = NonNullable<Awaited<ReturnType<typeof resetAccountantAccount>>>
+    export type ResetAccountantAccountMutationBody = BodyType<DeleteAccountInput>
+    export type ResetAccountantAccountMutationError = ErrorType<BadRequestResponse | UnauthorizedResponse | NotFoundResponse>
+    export type ResetAccountantAccountMutationVariables = {data: BodyType<DeleteAccountInput>}
+
+    /**
+ * @summary Clear one accountant's history while preserving the account and balance
+ */
+export const useResetAccountantAccount = <TError = ErrorType<BadRequestResponse | UnauthorizedResponse | NotFoundResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof resetAccountantAccount>>, TError,ResetAccountantAccountMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof resetAccountantAccount>>,
+        TError,
+        ResetAccountantAccountMutationVariables,
+        TContext
+      > => {
+      return useMutation(getResetAccountantAccountMutationOptions(options));
+    }
+
+export const getResetAccountPasswordUrl = () => {
+
+
+
+
+  return `/api/admin/reset-password`
+}
+
+/**
+ * @summary Set a new password for an accountant or captain
+ */
+export const resetAccountPassword = async (resetAccountPasswordInput: ResetAccountPasswordInput, options?: Parameters<typeof customFetch>[1]): Promise<MessageResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<MessageResponse>(getResetAccountPasswordUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(resetAccountPasswordInput)
+  }
+);}
+
+
+
+
+
+export const getResetAccountPasswordMutationKey = () => ['resetAccountPassword'] as const;
+
+export const getResetAccountPasswordMutationOptions = <TError = ErrorType<UnauthorizedResponse | NotFoundResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof resetAccountPassword>>, TError,ResetAccountPasswordMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof resetAccountPassword>>, TError,ResetAccountPasswordMutationVariables, TContext> => {
+
+const mutationKey = getResetAccountPasswordMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof resetAccountPassword>>, ResetAccountPasswordMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  resetAccountPassword(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ResetAccountPasswordMutationResult = NonNullable<Awaited<ReturnType<typeof resetAccountPassword>>>
+    export type ResetAccountPasswordMutationBody = BodyType<ResetAccountPasswordInput>
+    export type ResetAccountPasswordMutationError = ErrorType<UnauthorizedResponse | NotFoundResponse>
+    export type ResetAccountPasswordMutationVariables = {data: BodyType<ResetAccountPasswordInput>}
+
+    /**
+ * @summary Set a new password for an accountant or captain
+ */
+export const useResetAccountPassword = <TError = ErrorType<UnauthorizedResponse | NotFoundResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof resetAccountPassword>>, TError,ResetAccountPasswordMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof resetAccountPassword>>,
+        TError,
+        ResetAccountPasswordMutationVariables,
+        TContext
+      > => {
+      return useMutation(getResetAccountPasswordMutationOptions(options));
+    }
 
 export const getGetAdminLedgerUrl = () => {
 
@@ -1390,6 +1984,83 @@ export function useGetBotStatus<TData = Awaited<ReturnType<typeof getBotStatus>>
  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
 
   const queryOptions = getGetBotStatusQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetAdminGroupMembersPreviewUrl = () => {
+
+
+
+
+  return `/api/admin/group-members/preview`
+}
+
+/**
+ * @summary Preview WhatsApp group members not yet registered as captains
+ */
+export const getAdminGroupMembersPreview = async ( options?: Parameters<typeof customFetch>[1]): Promise<AdminGroupMembersPreview> => {
+
+  return customFetch<AdminGroupMembersPreview>(getGetAdminGroupMembersPreviewUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAdminGroupMembersPreviewQueryKey = () => {
+    return [
+    `/api/admin/group-members/preview`
+    ] as const;
+    }
+
+
+export const getGetAdminGroupMembersPreviewQueryOptions = <TData = Awaited<ReturnType<typeof getAdminGroupMembersPreview>>, TError = ErrorType<BadRequestResponse | UnauthorizedResponse | Error>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAdminGroupMembersPreview>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAdminGroupMembersPreviewQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAdminGroupMembersPreview>>> = ({ signal }) => getAdminGroupMembersPreview({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAdminGroupMembersPreview>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetAdminGroupMembersPreviewQueryResult = NonNullable<Awaited<ReturnType<typeof getAdminGroupMembersPreview>>>
+export type GetAdminGroupMembersPreviewQueryError = ErrorType<BadRequestResponse | UnauthorizedResponse | Error>
+
+
+/**
+ * @summary Preview WhatsApp group members not yet registered as captains
+ */
+
+export function useGetAdminGroupMembersPreview<TData = Awaited<ReturnType<typeof getAdminGroupMembersPreview>>, TError = ErrorType<BadRequestResponse | UnauthorizedResponse | Error>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAdminGroupMembersPreview>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetAdminGroupMembersPreviewQueryOptions(options)
 
   const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
 

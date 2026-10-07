@@ -1,20 +1,22 @@
 import { logger } from "./logger";
-import { canReverseCommission, commissionFor, createId, getState, normalizePhone, recordCommission, reverseCommission, updateStateAtomically } from "./shahm-state";
+import { canReverseCommission, commissionFor, createId, getState, normalizePhone, recordCommission, reverseCommission, updateStateAtomically, type CommissionCategory, type InventoryItem, type InventorySettlement } from "./shahm-state";
 import {
   deleteGreenApiMessage,
   getGreenApiMessage,
+  isGreenApiQuotaExceeded,
   isGreenApiGroupAdmin,
   resolveGreenApiGroupPhone,
   sendGreenApiMessage,
 } from "./green-api";
 
 type JsonObject = Record<string, unknown>;
-type CachedRequest = { category: "passengers" | "orders"; price: number; producerPhone: string; createdAt: number };
+export type CachedRequest = { category: CommissionCategory; categories: CommissionCategory[]; items: InventoryItem[]; commissionOverride?: number; price: number; producerPhone: string; createdAt: number };
+type DeletionFailure = "quota-exceeded" | "provider-error";
+type DeletionResult = { deleted: true } | { deleted: false; failure: DeletionFailure };
 
 const inFlightWebhooks = new Map<string, Promise<void>>();
 const requestCache = new Map<string, CachedRequest>();
 let adminStatusCache: { chatId: string; checkedAt: number; isAdmin: boolean | null } | null = null;
-const MINIMUM_GROUP_BALANCE = 0.75;
 const REQUEST_CACHE_TTL_MS = 48 * 60 * 60 * 1000;
 const REQUEST_CACHE_LIMIT = 2_000;
 
@@ -83,31 +85,208 @@ function normalizeMessageText(value: string): string {
   return value.normalize("NFKC")
     .replace(/[٠-٩]/g, (digit) => String(digit.charCodeAt(0) - 0x660))
     .replace(/[۰-۹]/g, (digit) => String(digit.charCodeAt(0) - 0x6f0))
+    .replace(/٫/g, ".").replace(/٬/g, "")
     .replace(/[أإآ]/g, "ا").replace(/ى/g, "ي").replace(/\u0640/g, "").trim().toLowerCase();
 }
+const NUMBER_PATTERN = /\d+(?:[.,]\d{1,2})?/u;
+const PHONE_NUMBER_PATTERN = /(?<!\d)(?:(?:00)?962[\s.-]?)?0?7(?:[\s.-]?\d){8}(?!\d)/gu;
+
 function parsePrice(text: string): number | null {
-  const normalized = normalizeMessageText(text);
-  const labeled = normalized.match(/(?:السعر|سعر)\s*[:=]?\s*(\d+(?:[.,]\d{1,2})?)/u);
-  const typeIndex = Math.max(normalized.indexOf("راكب"), normalized.indexOf("ركاب"), normalized.indexOf("برايفت"), normalized.indexOf("private"), normalized.indexOf("خاص"), normalized.indexOf("اوردر"), normalized.indexOf("order"));
-  const textAfterType = typeIndex >= 0 ? normalized.slice(typeIndex) : normalized;
-  const value = labeled?.[1] ?? textAfterType.match(/\d+(?:[.,]\d{1,2})?/u)?.[0];
+  const normalized = normalizeMessageText(text)
+    .replace(PHONE_NUMBER_PATTERN, " ")
+    .replace(/\d{6,}/gu, " ");
+  const value = normalized.match(/(?:السعر|سعر)\s*[:=]?\s*(\d+(?:[.,]\d{1,2})?)/u)?.[1]
+    ?? normalized.match(/(\d+(?:[.,]\d{1,2})?)\s*(?:د\.?أ|دينار(?:ات)?)/u)?.[1]
+    ?? normalized.match(NUMBER_PATTERN)?.[0];
   if (!value) return null;
   const amount = Number(value.replace(",", "."));
   return Number.isFinite(amount) && amount > 0 ? amount : null;
 }
 
-function parseCategory(text: string): CachedRequest["category"] | null {
+function inventoryMarkers(text: string): Array<{ category: CommissionCategory; index: number; end: number }> {
   const normalized = normalizeMessageText(text);
-  const passenger = ["راكب", "راكبين", "ركاب", "برايفت", "private", "خاص", "حمل", "بنت", "شب", "استقبال", "ارسال"].some((word) => normalized.includes(word));
-  const order = normalized.includes("اوردر") || normalized.includes("order");
-  if (passenger === order) return null;
-  return passenger ? "passengers" : "orders";
+  const marker = /كراسي\s+خلفية|كرسي\s+خلفي|كرسي\s+ورا|راكبين|راكب|ركاب|برايفت|private|خاص|حمل|بنت|شب|استقبال|ارسال|اوردر|order/gu;
+  return Array.from(normalized.matchAll(marker), (match) => {
+    const word = match[0];
+    const category: CommissionCategory = ["كراسي خلفية", "كرسي خلفي", "كرسي ورا"].includes(word)
+      ? "rearSeats"
+      : ["اوردر", "order"].includes(word) ? "orders" : "passengers";
+    return { category, index: match.index ?? 0, end: (match.index ?? 0) + word.length };
+  });
 }
-function parseRequest(text: string, producerPhone: string): CachedRequest | null {
-  const category = parseCategory(text);
-  const price = parsePrice(text);
-  if (!category || price === null) return null;
-  return { category, price, producerPhone, createdAt: Date.now() };
+
+export function parseInventoryRequest(text: string, producerPhone: string): CachedRequest | null {
+  const normalized = normalizeMessageText(text);
+  const markers = inventoryMarkers(text);
+  const globalPrice = parsePrice(text);
+  if (globalPrice === null) return null;
+  const hasRearSeat = markers.some((marker) => marker.category === "rearSeats");
+  const distinctCategories = [...new Set(markers.map((marker) => marker.category))];
+  const categories = hasRearSeat
+    ? ["rearSeats" as const]
+    : distinctCategories.length
+      ? distinctCategories
+      : looksLikeInventoryRequest(text) ? ["passengers" as const] : [];
+  if (!categories.length) return null;
+
+  const typedMarkers = markers.filter((marker) => categories.includes(marker.category));
+  const itemizedPrices = typedMarkers.map((marker, index) => {
+    const end = typedMarkers[index + 1]?.index ?? normalized.length;
+    const segment = normalized.slice(marker.end, end);
+    return parsePrice(segment);
+  });
+  const hasPricePerMarker = typedMarkers.length > 0 &&
+    itemizedPrices.every((amount): amount is number => amount !== null && Number.isFinite(amount) && amount > 0);
+  let items: InventoryItem[];
+  let commissionOverride: number | undefined;
+  if (hasPricePerMarker) {
+    items = typedMarkers.map((marker, index) => ({ category: marker.category, price: itemizedPrices[index] as number }));
+  } else {
+    items = categories.map((category) => ({ category, price: globalPrice / categories.length }));
+    if (categories.length > 1 && globalPrice >= 60 && globalPrice <= 75) commissionOverride = 5;
+  }
+  const price = items.reduce((total, item) => total + item.price, 0);
+  return {
+    category: categories[0],
+    categories,
+    items,
+    ...(commissionOverride === undefined ? {} : { commissionOverride }),
+    price,
+    producerPhone,
+    createdAt: Date.now(),
+  };
+}
+
+function requestCategories(request: { category: CommissionCategory; categories?: CommissionCategory[] }): CommissionCategory[] {
+  return request.categories?.length ? request.categories : [request.category];
+}
+
+export function requestItems(request: { category: CommissionCategory; categories?: CommissionCategory[]; items?: InventoryItem[]; price: number }): InventoryItem[] {
+  if (request.items?.length) return request.items;
+  const categories = requestCategories(request);
+  return categories.map((category) => ({ category, price: request.price / categories.length }));
+}
+
+function commissionForInventoryItem(
+  state: Awaited<ReturnType<typeof getState>>,
+  item: InventoryItem,
+): number {
+  return item.price >= 60 && item.price <= 75 ? 5 : commissionFor(state, item.category, item.price);
+}
+
+export function commissionForRequest(
+  state: Awaited<ReturnType<typeof getState>>,
+  request: { category: CommissionCategory; categories?: CommissionCategory[]; items?: InventoryItem[]; commissionOverride?: number; price: number },
+): number {
+  if (request.commissionOverride !== undefined) return request.commissionOverride;
+  return requestItems(request).reduce((total, item) => total + commissionForInventoryItem(state, item), 0);
+}
+
+export function commissionAllocations(
+  state: Awaited<ReturnType<typeof getState>>,
+  request: { category: CommissionCategory; categories?: CommissionCategory[]; items?: InventoryItem[]; commissionOverride?: number; price: number },
+): number[] {
+  const items = requestItems(request);
+  const override = request.commissionOverride;
+  if (override !== undefined) {
+    const share = Math.floor((override / items.length) * 100) / 100;
+    return items.map((_, index) => index === items.length - 1
+      ? Number((override - share * (items.length - 1)).toFixed(2))
+      : share);
+  }
+  return items.map((item) => commissionForInventoryItem(state, item));
+}
+
+function settlementsForConfirmation(
+  state: Awaited<ReturnType<typeof getState>>,
+  confirmation: {
+    messageId: string;
+    settlementId?: string;
+    settlementIds?: Partial<Record<CommissionCategory, string>>;
+    settlements?: InventorySettlement[];
+    category: CommissionCategory;
+    categories?: CommissionCategory[];
+    items?: InventoryItem[];
+    commission: number;
+    price: number;
+  },
+): InventorySettlement[] {
+  if (confirmation.settlements?.length) return confirmation.settlements;
+  const items = requestItems(confirmation);
+  return items.map((item, index) => {
+    const referenceId = confirmation.settlementIds?.[item.category] ||
+      (items.length === 1
+       ? confirmation.settlementId || confirmation.messageId
+       : `${confirmation.settlementId || confirmation.messageId}:${item.category}`);
+    const producerEntry = state.ledger.find((entry) =>
+      entry.commissionReferenceId === referenceId &&
+      entry.type === "production" &&
+      entry.category === item.category,
+    );
+    return {
+      ...item,
+      price: producerEntry?.price ?? item.price,
+      referenceId,
+      commission: producerEntry?.amount ?? confirmation.commission / items.length,
+    };
+  });
+}
+
+function looksLikeInventoryRequest(text: string): boolean {
+  const normalized = normalizeMessageText(text);
+  const hasInventoryTerm = [
+    "راكب", "راكبين", "ركاب", "برايفت", "private", "خاص",
+    "حمل", "بنت", "شب", "استقبال", "ارسال", "كرسي خلفي", "كراسي خلفية",
+    "كرسي ورا", "اوردر", "order",
+  ].some((word) => normalized.includes(word));
+  const startsWithRequestMarker = /^(?:طلب|مطلوب|اوردر|order|برايفت|private|خاص|راكب|راكبين|ركاب|كرسي خلفي|كراسي خلفية|كرسي ورا)(?:\s|$|[:=.-])/u.test(normalized);
+  const hasLabeledPrice = /(?:السعر|سعر)\s*[:=]?\s*\d+(?:[.,]\d{1,2})?/u.test(normalized);
+  const hasRoute = /من\s+\S+.*الى\s+\S+/u.test(normalized);
+  return hasLabeledPrice || startsWithRequestMarker || (hasRoute && (hasInventoryTerm || parsePrice(text) !== null));
+}
+
+async function getQuotedInventoryRequest(
+  state: Awaited<ReturnType<typeof getState>>,
+  chatId: string,
+  messageId: string,
+  messageData: JsonObject,
+): Promise<CachedRequest | null> {
+  const quotedId = getQuotedMessageId(messageData);
+  if (!quotedId) return null;
+  const key = cacheKey(chatId, quotedId);
+  const savedRequest = state.inventoryRequests.find(
+    (entry) => entry.messageId === quotedId && entry.chatId === chatId,
+  );
+  const request = requestCache.get(key) ||
+    (savedRequest
+      ? {
+          category: savedRequest.category,
+          categories: requestCategories(savedRequest),
+          items: requestItems(savedRequest),
+          commissionOverride: savedRequest.commissionOverride,
+          price: savedRequest.price,
+          producerPhone: savedRequest.producerPhone,
+          createdAt: Date.now(),
+        }
+      : null) ||
+    parseInventoryRequest(getQuotedMessageText(messageData), getQuotedSenderPhone(messageData));
+  if (request) return request;
+  try {
+    const replyFromHistory = await getGreenApiMessage(chatId, messageId);
+    const quotedFromHistory = object(replyFromHistory.quotedMessage);
+    const quotedTextFromHistory = quotedFromHistory
+      ? getMessageText(quotedFromHistory)
+      : "";
+    const historyRequest = parseInventoryRequest(
+      quotedTextFromHistory,
+      normalizePhone(quotedFromHistory?.participant || getQuotedSenderPhone(messageData)),
+    );
+    if (historyRequest) rememberRequest(key, historyRequest);
+    return historyRequest;
+  } catch (err) {
+    logger.warn({ err }, "Could not retrieve quoted request from GREEN-API");
+    return null;
+  }
 }
 
 function cacheKey(chatId: string, messageId: string): string {
@@ -132,9 +311,20 @@ function rememberRequest(key: string, request: CachedRequest): void {
   requestCache.set(key, request);
 }
 
-async function announceDeletionReason(chatId: string, senderPhone: string, reason: string): Promise<void> {
+async function announceDeletionReason(
+  chatId: string,
+  senderPhone: string,
+  reason: string,
+  result: DeletionResult,
+): Promise<void> {
   try {
-    await sendGreenApiMessage(chatId, `⚠️ تم حذف رسالة ${senderPhone} — السبب: ${reason}`);
+    const action = result.deleted ? "تم حذف" : "لم يتم حذف";
+    const deletionFailure = !result.deleted
+      ? result.failure === "quota-exceeded"
+        ? " — حصة GREEN-API مستنفدة (HTTP 466)، يلزم ترقية الخطة"
+        : " — تعذر تنفيذ الحذف عبر GREEN-API"
+      : "";
+    await sendGreenApiMessage(chatId, `⚠️ ${action} رسالة ${senderPhone} — السبب: ${reason}${deletionFailure}`);
   } catch (err) {
     logger.warn({ err }, "Could not announce deletion reason in the group");
   }
@@ -146,14 +336,20 @@ async function announceUncountedCommission(
   balance: number | null,
   commission: number,
   quotedMessageId?: string,
+  deletionFailure?: DeletionFailure,
 ): Promise<void> {
   try {
     const explanation = balance === null
       ? "تعذر العثور على أحد الحسابات المرتبطة بالطلب"
       : `رصيده ${balance} د.أ والعمولة ${commission} د.أ`;
+    const deletionNote = deletionFailure === "quota-exceeded"
+      ? " كما تعذر حذف الطلب لأن حصة GREEN-API مستنفدة (HTTP 466)، ويلزم ترقية الخطة"
+      : deletionFailure === "provider-error"
+        ? " كما تعذر حذف الطلب عبر GREEN-API"
+        : "";
     await sendGreenApiMessage(
       chatId,
-      `⚠️ لم تُحتسب العملية على ${consumerPhone}: ${explanation}. اشحن المحفظة ثم أعد الرد بكلمة «تم».`,
+      `⚠️ لم تُحتسب العملية على ${consumerPhone}: ${explanation}. راجع الإدارة لتصحيح بيانات الجرد.${deletionNote}`,
       quotedMessageId,
     );
   } catch (err) {
@@ -167,13 +363,13 @@ async function announceCommissionReversed(
   reason = "بناءً على علامة ❌ من صاحب الطلب",
 ): Promise<void> {
   try {
-    await sendGreenApiMessage(chatId, `↩️ تم عكس العمولة ${reason}.`, messageId);
+    await sendGreenApiMessage(chatId, `↩️ تم عكس عملية الجرد وإرجاع العمولة ${reason}.`, messageId);
   } catch (err) {
     logger.warn({ err, messageId }, "Could not announce the inventory commission reversal");
   }
 }
 
-async function deleteWithRetry(chatId: string, messageId: string, attempts = 5): Promise<boolean> {
+async function deleteWithRetry(chatId: string, messageId: string, attempts = 5): Promise<DeletionResult> {
   // Do not wait for the diagnostic admin lookup before deleting a violating
   // message. GREEN-API's delete request should be sent as soon as the webhook
   // reaches this point.
@@ -183,19 +379,18 @@ async function deleteWithRetry(chatId: string, messageId: string, attempts = 5):
   for (let attempt = 1; attempt <= attempts; attempt++) {
     try {
       await deleteGreenApiMessage(chatId, messageId);
-      return true;
+      return { deleted: true };
     } catch (err) {
+      if (isGreenApiQuotaExceeded(err)) {
+        logger.error({ err }, "GREEN-API quota exceeded; stopping deletion retries");
+        return { deleted: false, failure: "quota-exceeded" };
+      }
       logger.warn({ err, attempt }, "Group message deletion failed, retrying");
       if (attempt < attempts) await new Promise((resolve) => setTimeout(resolve, 1_000 * attempt));
     }
   }
-  logger.error(
-    "Group message deletion failed after all retries. " +
-    "If the message stays visible to everyone, make sure the WhatsApp account of the " +
-    "GREEN-API instance is an ADMIN in the group — WhatsApp silently ignores " +
-    "delete-for-everyone requests from non-admin accounts.",
-  );
-  return false;
+  logger.error("Group message deletion failed after all retries");
+  return { deleted: false, failure: "provider-error" };
 }
 
 async function ensureAdminWarning(chatId: string): Promise<void> {
@@ -275,52 +470,67 @@ async function handleGreenApiWebhook(payload: unknown): Promise<void> {
   logger.info({ messageType: stringValue(messageData.typeMessage) || "unknown", hasSender: true, senderIsLid: senderId.toLowerCase().endsWith("@lid"), groupChat: chatId.endsWith("@g.us") }, "Processing GREEN-API group message");
   const messageType = stringValue(messageData.typeMessage);
   const actor = findCaptainByNormalizedPhone(state, senderPhone);
-  if (!actor || actor.removedFromGroup || (messageType !== "reactionMessage" && actor.balance < MINIMUM_GROUP_BALANCE)) {
-    const reason = !senderPhone
-      ? "missing-sender"
-      : !actor
-        ? "not-captain"
-        : actor.removedFromGroup
-          ? "removed-from-group"
-          : "low-balance";
-    logger.info({ reason }, "Deleting group message by sender policy");
-    await deleteWithRetry(chatId, messageId, 3);
-    const deletionReason =
-      reason === "low-balance" ? "الرصيد لا يكفي — اشحن محفظتك أولًا"
-      : reason === "removed-from-group" ? "محفظتك موقوفة — راجع المحاسب أو الإدارة"
-      : "الحساب غير مسجل ككابتن في النظام";
-    await announceDeletionReason(chatId, senderPhone, deletionReason);
+  if (!actor) {
+    logger.info("Deleting group message because sender is not a registered captain");
+    const deletion = await deleteWithRetry(chatId, messageId, 3);
+    await announceDeletionReason(chatId, senderPhone, "الحساب غير مسجل ككابتن في النظام", deletion);
+    return;
+  }
+  if (actor.removedFromGroup) {
+    logger.info({ senderPhone }, "Ignoring inventory activity from a captain suspended by administration");
     return;
   }
 
   if (messageType === "reactionMessage") {
     const reaction = object(messageData.extendedTextMessageData) || object(messageData.reactionMessageData);
-    const emoji = stringValue(reaction?.text).replace(/[\uFE0E\uFE0F]/g, "");
+    const emoji = stringValue(reaction?.text)
+      .replace(/[\uFE0E\uFE0F]/g, "")
+      .replace(/[\u{1F3FB}-\u{1F3FF}]/gu, "");
     const targetId = getQuotedMessageId(messageData) || stringValue(reaction?.stanzaId) || stringValue(reaction?.idMessage);
-    const isApproval = ["👍", "👍🏻"].includes(emoji);
+    const isApproval = emoji === "👍";
     const isReversal = ["❌", "❎", "✖", "✗"].includes(emoji);
-    if ((!isApproval && !isReversal) || !targetId) return;
+    const isReactionRemoval = !isApproval && !isReversal;
+    if (!targetId) return;
     const result = await updateStateAtomically((current) => {
       const confirmation = current.inventoryConfirmations.find((entry) =>
         entry.messageId === targetId &&
-        (isApproval ? entry.status === "pending" || entry.status === "reversed" : entry.status === "settled") &&
-        normalizePhone(entry.producerPhone) === senderPhone,
+        (isApproval
+          ? (entry.status === "pending" || entry.status === "reversed") &&
+            normalizePhone(entry.producerPhone) === senderPhone
+          : entry.status === "settled" &&
+            (isReversal
+              ? [entry.producerPhone, entry.consumerPhone].some((phone) => normalizePhone(phone) === senderPhone)
+              : normalizePhone(entry.approvalReactionBy) === senderPhone)),
       );
-      if (!confirmation || normalizePhone(confirmation.producerPhone) !== senderPhone) return "ignored" as const;
+      if (!confirmation) return "ignored" as const;
+      const inventoryRequest = current.inventoryRequests.find(
+        (entry) => entry.messageId === confirmation.requestMessageId,
+      );
       const consumer = findCaptainByNormalizedPhone(current, confirmation.consumerPhone);
       const producer = findCaptainByNormalizedPhone(current, confirmation.producerPhone);
-      if (isReversal) {
+      if (isReversal || isReactionRemoval) {
         if (!consumer || !producer) return "reversal-unavailable" as const;
-        const reversed = reverseCommission(
+        const settlements = settlementsForConfirmation(current, confirmation);
+        if (settlements.some((settlement) => !canReverseCommission(
           current,
-          confirmation.settlementId || confirmation.messageId,
+          settlement.referenceId,
           consumer,
           producer,
-          confirmation.category,
-          confirmation.price,
-        );
-        if (!reversed) return "reversal-unavailable" as const;
+          settlement.category,
+          settlement.price,
+        ))) return "reversal-unavailable" as const;
+        for (const settlement of settlements) {
+          if (!reverseCommission(
+            current,
+            settlement.referenceId,
+            consumer,
+            producer,
+            settlement.category,
+            settlement.price,
+          )) return "reversal-unavailable" as const;
+        }
         confirmation.status = "reversed";
+        if (inventoryRequest) inventoryRequest.settlementStatus = "reversed";
         return "reversed" as const;
       }
       const previousSettlements = current.inventoryConfirmations.filter((entry) =>
@@ -337,88 +547,84 @@ async function handleGreenApiWebhook(payload: unknown): Promise<void> {
         previousSettlementAccounts.some(({ confirmation: previous, consumer: previousConsumer, producer: previousProducer }) =>
           !previousConsumer ||
           !previousProducer ||
-          !canReverseCommission(
-          current,
-          previous.settlementId || previous.messageId,
-          previousConsumer,
-          previousProducer,
-          previous.category,
-          previous.price,
-          )
+          settlementsForConfirmation(current, previous).some((settlement) => !canReverseCommission(
+            current,
+            settlement.referenceId,
+            previousConsumer,
+            previousProducer,
+            settlement.category,
+            settlement.price,
+          ))
         )
       ) {
         return "reversal-unavailable" as const;
       }
       for (const { confirmation: previous, consumer: previousConsumer, producer: previousProducer } of previousSettlementAccounts) {
-        if (!previousConsumer || !previousProducer || !reverseCommission(
-          current,
-          previous.settlementId || previous.messageId,
-          previousConsumer,
-          previousProducer,
-          previous.category,
-          previous.price,
-        )) {
-          return "reversal-unavailable" as const;
+        if (!previousConsumer || !previousProducer) return "reversal-unavailable" as const;
+        for (const settlement of settlementsForConfirmation(current, previous)) {
+          if (!reverseCommission(
+            current,
+            settlement.referenceId,
+            previousConsumer,
+            previousProducer,
+            settlement.category,
+            settlement.price,
+          )) return "reversal-unavailable" as const;
         }
         previous.status = "reversed";
       }
-      const commission = commissionFor(current, confirmation.category, confirmation.price);
+      if (previousSettlements.length && inventoryRequest) {
+        inventoryRequest.settlementStatus = "reversed";
+      }
+      const items = requestItems(confirmation);
+      const allocations = commissionAllocations(current, confirmation);
+      const categories = [...new Set(items.map((item) => item.category))];
+      const commission = commissionForRequest(current, confirmation);
       confirmation.commission = commission;
       if (!consumer || !producer) {
         confirmation.status = "rejected";
         return {
           rejected: true as const,
-          previousMessageIds: previousSettlements.map((entry) => entry.messageId),
           consumerPhone: confirmation.consumerPhone,
-          balance: consumer?.balance ?? null,
+          balance: null,
           commission,
         };
       }
-      if (consumer.balance < commission) {
-        confirmation.status = "rejected";
-        return {
-          rejected: true as const,
-          previousMessageIds: previousSettlements.map((entry) => entry.messageId),
-          consumerPhone: confirmation.consumerPhone,
-          balance: consumer.balance,
-          commission,
-        };
+      const settlementIds: Partial<Record<CommissionCategory, string>> = {};
+      const settlements: InventorySettlement[] = [];
+      for (const [index, item] of items.entries()) {
+        const settlementId = createId();
+        recordCommission(current, consumer, producer, item.category, item.price, "automatic", settlementId, allocations[index]);
+        settlementIds[item.category] = settlementId;
+        settlements.push({ ...item, referenceId: settlementId, commission: allocations[index] });
       }
-      const settlementId = createId();
-      recordCommission(current, consumer, producer, confirmation.category, confirmation.price, "automatic", settlementId);
-      confirmation.settlementId = settlementId;
+      confirmation.items = items;
+      confirmation.categories = categories;
+      confirmation.settlements = settlements;
+      confirmation.settlementIds = settlementIds;
+      confirmation.settlementId = settlements[0]?.referenceId;
       confirmation.status = "settled";
-      return {
-        settled: true as const,
-        previousMessageIds: previousSettlements.map((entry) => entry.messageId),
-      };
+      confirmation.approvalReactionBy = senderPhone;
+      if (inventoryRequest) {
+        inventoryRequest.settlementId = confirmation.settlementId;
+        inventoryRequest.settlementStatus = "settled";
+      }
+      return "settled" as const;
     });
     logger.info({ result, targetId }, "Processed inventory confirmation reaction");
-    if (typeof result === "object" && "previousMessageIds" in result) {
-      for (const previousMessageId of result.previousMessageIds) {
-        await announceCommissionReversed(
-          chatId,
-          previousMessageId,
-          "لأن اللايك انتقل لتأكيد آخر من صاحب الطلب",
-        );
-      }
-    }
-    if (result === "reversed") {
+    if (result === "reversed" && isReversal) {
       await announceCommissionReversed(chatId, targetId);
     } else if (result === "reversal-unavailable") {
       logger.warn({ targetId, senderPhone }, "Could not reverse inventory commission because its ledger pair was unavailable");
-      await sendGreenApiMessage(chatId, "⚠️ تعذّر عكس العمولة تلقائيًا؛ يرجى مراجعة الإدارة.", targetId).catch((err) => {
-        logger.warn({ err, targetId }, "Could not announce the failed inventory commission reversal");
-      });
+      if (!isReactionRemoval) {
+        await sendGreenApiMessage(chatId, "⚠️ تعذّر عكس العمولة تلقائيًا؛ يرجى مراجعة الإدارة.", targetId).catch((err) => {
+          logger.warn({ err, targetId }, "Could not announce the failed inventory commission reversal");
+        });
+      }
     }
     if (typeof result === "object" && "rejected" in result && result.rejected) {
       const confirmation = state.inventoryConfirmations.find((entry) => entry.messageId === targetId);
-      if (result.balance !== null && result.balance < MINIMUM_GROUP_BALANCE && confirmation) {
-        await deleteWithRetry(chatId, confirmation.messageId, 3);
-        await announceDeletionReason(chatId, result.consumerPhone, "الرصيد أقل من 0.75 د.أ");
-      } else {
-        await announceUncountedCommission(chatId, result.consumerPhone, result.balance, result.commission, confirmation?.messageId);
-      }
+      await announceUncountedCommission(chatId, result.consumerPhone, result.balance, result.commission, confirmation?.messageId);
     }
     return;
   }
@@ -429,49 +635,12 @@ async function handleGreenApiWebhook(payload: unknown): Promise<void> {
   const key = quotedId ? cacheKey(chatId, quotedId) : "";
   const quotedText = getQuotedMessageText(messageData);
 
-  // Keep only short-lived message details for balance checks; no inventory entries,
+  // Keep only short-lived message details for request matching; no inventory entries,
   // confirmations, commission ledger entries, or balance changes are created.
   if (quotedId) {
-    const savedRequest = state.inventoryRequests.find(
-      (entry) => entry.messageId === quotedId && entry.chatId === chatId,
-    );
-    let request = requestCache.get(key) ||
-      (savedRequest
-        ? {
-            category: savedRequest.category,
-            price: savedRequest.price,
-            producerPhone: savedRequest.producerPhone,
-            createdAt: Date.now(),
-          }
-        : null) ||
-      parseRequest(quotedText, getQuotedSenderPhone(messageData));
-    if (!request) {
-      try {
-        const replyFromHistory = await getGreenApiMessage(chatId, messageId);
-        const quotedFromHistory = object(replyFromHistory.quotedMessage);
-        const quotedTextFromHistory = quotedFromHistory
-          ? getMessageText(quotedFromHistory)
-          : "";
-        request = parseRequest(
-          quotedTextFromHistory,
-          normalizePhone(quotedFromHistory?.participant || getQuotedSenderPhone(messageData)),
-        );
-        if (request) rememberRequest(key, request);
-      } catch (err) {
-        logger.warn({ err }, "Could not retrieve quoted request from GREEN-API");
-      }
-    }
+    const request = await getQuotedInventoryRequest(state, chatId, messageId, messageData);
     logger.info({ hasQuotedId: Boolean(quotedId), hasQuotedText: Boolean(quotedText), requestFound: Boolean(request) }, "Checked GREEN-API quoted request");
     if (request) {
-      const commission = commissionFor(state, request.category, request.price);
-      if (actor.balance < commission) {
-        logger.info({ balance: actor.balance, commission }, "Keeping inventory reply but not counting it because balance cannot cover commission");
-        if (normalizeMessageText(text) === "تم") {
-          await announceUncountedCommission(chatId, senderPhone, actor.balance, commission, messageId);
-        }
-        return;
-      }
-      logger.info({ balance: actor.balance, commission }, "Captain balance covers order commission");
       if (normalizeMessageText(text) === "تم") {
         if (normalizePhone(request.producerPhone) === senderPhone) {
           logger.info("Ignoring inventory confirmation where producer replied to their own request");
@@ -481,10 +650,13 @@ async function handleGreenApiWebhook(payload: unknown): Promise<void> {
           if (current.inventoryConfirmations.some((entry) => entry.messageId === messageId)) return;
           const durableRequest = current.inventoryRequests.find((entry) => entry.messageId === quotedId && entry.chatId === chatId);
           if (!durableRequest) return;
-          const confirmationCommission = commissionFor(current, durableRequest.category, durableRequest.price);
+          const categories = requestCategories(durableRequest);
+          const items = requestItems(durableRequest);
+          const confirmationCommission = commissionForRequest(current, durableRequest);
           current.inventoryConfirmations.unshift({
             messageId, requestMessageId: quotedId, consumerPhone: senderPhone,
-            producerPhone: durableRequest.producerPhone, category: durableRequest.category,
+            producerPhone: durableRequest.producerPhone, category: durableRequest.category, categories,
+            items, commissionOverride: durableRequest.commissionOverride,
             price: durableRequest.price, commission: confirmationCommission,
             status: "pending", deleteCompleted: false, notificationCompleted: false,
             rejectionMessage: "", createdAt: new Date().toISOString(),
@@ -493,20 +665,31 @@ async function handleGreenApiWebhook(payload: unknown): Promise<void> {
       }
       return;
     }
-    logger.info("Deleting quoted reply because its request amount could not be verified");
-    await deleteWithRetry(chatId, messageId, 3);
-    await announceDeletionReason(chatId, senderPhone, "لم يتم التحقق من سعر الطلب في الرسالة المقتبسة");
+    logger.info("Keeping quoted reply because it is not a valid inventory confirmation");
     return;
   }
 
-  const request = parseRequest(text, senderPhone);
-  if (!request) return;
-  const commission = commissionFor(state, request.category, request.price);
+  const request = parseInventoryRequest(text, senderPhone);
+  if (!request) {
+    if (looksLikeInventoryRequest(text)) {
+      logger.info({ senderPhone }, "Deleting incomplete inventory request");
+      const deletion = await deleteWithRetry(chatId, messageId, 3);
+      await announceDeletionReason(
+        chatId,
+        senderPhone,
+        "الطلب غير مكتمل — يجب تحديد نوع الطلب وسعر صحيح",
+        deletion,
+      );
+    }
+    return;
+  }
+  const commission = commissionForRequest(state, request);
   logger.info({ balance: actor.balance, commission }, "Accepting inventory request when producer meets the minimum balance");
   await updateStateAtomically((current) => {
     if (current.inventoryRequests.some((entry) => entry.messageId === messageId && entry.chatId === chatId)) return;
     current.inventoryRequests.unshift({
       messageId, chatId, producerPhone: senderPhone, category: request.category,
+      categories: request.categories, items: request.items, commissionOverride: request.commissionOverride,
       price: request.price, commission, createdAt: new Date().toISOString(),
     });
     if (current.inventoryRequests.length > 5_000) current.inventoryRequests.length = 5_000;

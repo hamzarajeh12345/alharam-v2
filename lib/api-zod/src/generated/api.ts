@@ -54,7 +54,8 @@ export const CaptainLoginResponse = zod.object({
   "token": zod.string(),
   "name": zod.string(),
   "role": zod.string(),
-  "balance": zod.number()
+  "balance": zod.number(),
+  "nameSetupRequired": zod.boolean()
 })
 
 
@@ -74,7 +75,8 @@ export const AccountantLoginResponse = zod.object({
   "token": zod.string(),
   "name": zod.string(),
   "role": zod.string(),
-  "balance": zod.number()
+  "balance": zod.number(),
+  "nameSetupRequired": zod.boolean()
 })
 
 
@@ -91,6 +93,7 @@ export const GetCaptainMeResponse = zod.object({
 }).and(zod.object({
   "stats": zod.object({
   "passengers": zod.number(),
+  "rearSeats": zod.number(),
   "orders": zod.number(),
   "totalCommission": zod.number()
 }),
@@ -103,7 +106,7 @@ export const GetCaptainMeResponse = zod.object({
   "note": zod.string(),
   "linkedPhone": zod.string(),
   "createdAt": zod.string(),
-  "category": zod.enum(['passengers', 'orders']).optional(),
+  "category": zod.enum(['passengers', 'rearSeats', 'orders']).optional(),
   "quantity": zod.number().optional(),
   "price": zod.number().optional()
 })),
@@ -111,8 +114,62 @@ export const GetCaptainMeResponse = zod.object({
   "id": zod.string(),
   "name": zod.string(),
   "details": zod.string()
+})),
+  "nameSetupRequired": zod.boolean()
 }))
-}))
+
+
+/**
+ * @summary Set the required profile name for a newly imported captain
+ */
+export const setCaptainNameBodyNameMax = 120;
+
+
+
+export const SetCaptainNameBody = zod.object({
+  "name": zod.string().min(1).max(setCaptainNameBodyNameMax)
+})
+
+export const SetCaptainNameResponse = zod.object({
+  "ok": zod.boolean(),
+  "message": zod.string().optional()
+})
+
+
+/**
+ * @summary Change the signed-in captain's password
+ */
+
+
+
+
+export const ChangeCaptainPasswordBody = zod.object({
+  "currentPassword": zod.string().min(1),
+  "newPassword": zod.string().min(1)
+})
+
+export const ChangeCaptainPasswordResponse = zod.object({
+  "ok": zod.boolean(),
+  "message": zod.string().optional()
+})
+
+
+/**
+ * @summary Create captain accounts for currently unregistered group members
+ */
+
+export const importGroupCaptainsBodyPhonesMax = 1000;
+
+
+
+export const ImportGroupCaptainsBody = zod.object({
+  "phones": zod.array(zod.string().min(1)).min(1).max(importGroupCaptainsBodyPhonesMax)
+})
+
+export const ImportGroupCaptainsResponse = zod.object({
+  "createdCount": zod.number().int(),
+  "skippedCount": zod.number().int()
+})
 
 
 /**
@@ -132,12 +189,14 @@ export const GetAccountantMeResponse = zod.object({
   "balance": zod.number(),
   "stats": zod.object({
   "passengers": zod.number(),
+  "rearSeats": zod.number(),
   "orders": zod.number(),
   "totalCommission": zod.number()
 })
 })),
   "totals": zod.object({
   "passengers": zod.number(),
+  "rearSeats": zod.number(),
   "orders": zod.number()
 }),
   "ledger": zod.array(zod.object({
@@ -149,7 +208,7 @@ export const GetAccountantMeResponse = zod.object({
   "note": zod.string(),
   "linkedPhone": zod.string(),
   "createdAt": zod.string(),
-  "category": zod.enum(['passengers', 'orders']).optional(),
+  "category": zod.enum(['passengers', 'rearSeats', 'orders']).optional(),
   "quantity": zod.number().optional(),
   "price": zod.number().optional()
 })),
@@ -188,18 +247,74 @@ export const GetAdminAccountsResponse = zod.object({
   "removedFromGroup": zod.boolean(),
   "stats": zod.object({
   "passengers": zod.number(),
+  "rearSeats": zod.number(),
   "orders": zod.number(),
   "totalCommission": zod.number()
 })
 }))),
   "totals": zod.object({
   "passengers": zod.number(),
+  "rearSeats": zod.number(),
   "orders": zod.number()
 }),
   "commissions": zod.object({
   "consumption": zod.number(),
   "production": zod.number()
 })
+})
+
+
+/**
+ * @summary Reset inventory unit totals without changing wallet balances or ledger amounts
+ */
+export const ResetInventoryStatsResponse = zod.object({
+  "ok": zod.boolean(),
+  "message": zod.string().optional()
+})
+
+
+/**
+ * @summary Delete accountant ledger entries without changing wallet balances
+ */
+export const ResetAccountantLedgerResponse = zod.object({
+  "ok": zod.boolean(),
+  "message": zod.string().optional()
+})
+
+
+/**
+ * @summary Clear one accountant's history while preserving the account and balance
+ */
+
+
+
+export const ResetAccountantAccountBody = zod.object({
+  "phone": zod.string().min(1),
+  "accountType": zod.enum(['captain', 'accountant']).optional()
+})
+
+export const ResetAccountantAccountResponse = zod.object({
+  "ok": zod.boolean(),
+  "message": zod.string().optional()
+})
+
+
+/**
+ * @summary Set a new password for an accountant or captain
+ */
+
+
+
+
+export const ResetAccountPasswordBody = zod.object({
+  "phone": zod.string().min(1),
+  "accountType": zod.enum(['captain', 'accountant']),
+  "password": zod.string().min(1)
+})
+
+export const ResetAccountPasswordResponse = zod.object({
+  "ok": zod.boolean(),
+  "message": zod.string().optional()
 })
 
 
@@ -215,7 +330,7 @@ export const GetAdminLedgerResponseItem = zod.object({
   "note": zod.string(),
   "linkedPhone": zod.string(),
   "createdAt": zod.string(),
-  "category": zod.enum(['passengers', 'orders']).optional(),
+  "category": zod.enum(['passengers', 'rearSeats', 'orders']).optional(),
   "quantity": zod.number().optional(),
   "price": zod.number().optional()
 })
@@ -229,7 +344,13 @@ export const GetAdminInventoryResponse = zod.object({
   "requests": zod.array(zod.object({
   "messageId": zod.string(),
   "producerPhone": zod.string(),
-  "category": zod.enum(['passengers', 'orders']),
+  "category": zod.enum(['passengers', 'rearSeats', 'orders']),
+  "categories": zod.array(zod.enum(['passengers', 'rearSeats', 'orders'])).optional(),
+  "items": zod.array(zod.object({
+  "category": zod.enum(['passengers', 'rearSeats', 'orders']),
+  "price": zod.number()
+})).optional(),
+  "commissionOverride": zod.number().optional(),
   "price": zod.number(),
   "commission": zod.number(),
   "createdAt": zod.string()
@@ -239,7 +360,13 @@ export const GetAdminInventoryResponse = zod.object({
   "requestMessageId": zod.string(),
   "consumerPhone": zod.string(),
   "producerPhone": zod.string(),
-  "category": zod.enum(['passengers', 'orders']),
+  "category": zod.enum(['passengers', 'rearSeats', 'orders']),
+  "categories": zod.array(zod.enum(['passengers', 'rearSeats', 'orders'])).optional(),
+  "items": zod.array(zod.object({
+  "category": zod.enum(['passengers', 'rearSeats', 'orders']),
+  "price": zod.number()
+})).optional(),
+  "commissionOverride": zod.number().optional(),
   "price": zod.number(),
   "commission": zod.number(),
   "status": zod.enum(['pending', 'settling', 'settled', 'rejecting', 'rejected', 'reversed']),
@@ -386,6 +513,7 @@ export const CreateCaptainResponse = zod.object({
   "removedFromGroup": zod.boolean(),
   "stats": zod.object({
   "passengers": zod.number(),
+  "rearSeats": zod.number(),
   "orders": zod.number(),
   "totalCommission": zod.number()
 })
@@ -437,6 +565,19 @@ export const GetBotStatusResponse = zod.object({
   "configured": zod.boolean(),
   "connected": zod.boolean(),
   "status": zod.string()
+})
+
+
+/**
+ * @summary Preview WhatsApp group members not yet registered as captains
+ */
+export const GetAdminGroupMembersPreviewResponse = zod.object({
+  "members": zod.array(zod.object({
+  "name": zod.string(),
+  "phone": zod.string(),
+  "status": zod.enum(['unregistered', 'captain', 'accountant'])
+})),
+  "unregisteredCount": zod.number().int()
 })
 
 
@@ -621,6 +762,7 @@ export const AccountantApproveSignupRequestResponse = zod.object({
   "removedFromGroup": zod.boolean(),
   "stats": zod.object({
   "passengers": zod.number(),
+  "rearSeats": zod.number(),
   "orders": zod.number(),
   "totalCommission": zod.number()
 })
@@ -708,6 +850,7 @@ export const ApproveSignupRequestResponse = zod.object({
   "removedFromGroup": zod.boolean(),
   "stats": zod.object({
   "passengers": zod.number(),
+  "rearSeats": zod.number(),
   "orders": zod.number(),
   "totalCommission": zod.number()
 })
@@ -758,7 +901,7 @@ export const createCommissionEntryBodyPriceExclusiveMin = 0;
 export const CreateCommissionEntryBody = zod.object({
   "consumerPhone": zod.string().min(1),
   "producerPhone": zod.string().min(1),
-  "category": zod.enum(['passengers', 'orders']),
+  "category": zod.enum(['passengers', 'rearSeats', 'orders']),
   "price": zod.number().gt(createCommissionEntryBodyPriceExclusiveMin)
 })
 

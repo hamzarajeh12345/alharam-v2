@@ -8,5 +8,6 @@
 
 export type AccountantProfileTotals = {
   passengers: number;
+  rearSeats: number;
   orders: number;
 };

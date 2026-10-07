@@ -11,5 +11,6 @@ export type InventoryRequestCategory = typeof InventoryRequestCategory[keyof typ
 
 export const InventoryRequestCategory = {
   passengers: 'passengers',
+  rearSeats: 'rearSeats',
   orders: 'orders',
 } as const;

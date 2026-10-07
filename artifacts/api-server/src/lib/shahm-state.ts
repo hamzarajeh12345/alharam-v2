@@ -2,7 +2,7 @@ import { randomInt, randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { db, pool, shahmStateTable } from "@workspace/db";
 
-export type CommissionCategory = "passengers" | "orders";
+export type CommissionCategory = "passengers" | "rearSeats" | "orders";
 export type Account = {
   id: string;
   name: string;
@@ -12,22 +12,43 @@ export type Account = {
   pin: string;
   balance: number;
   removedFromGroup: boolean;
+  nameSetupRequired?: boolean;
   stats?: Stats;
   createdAt?: string;
 };
 export type Stats = {
   passengers: number;
+  rearSeats: number;
   orders: number;
   totalCommission: number;
+};
+export type InventoryItem = {
+  category: CommissionCategory;
+  price: number;
+};
+export type InventorySettlement = InventoryItem & {
+  referenceId: string;
+  commission: number;
+};
+export type InventoryReconciliationRun = {
+  startAt: string;
+  appliedAt: string;
+  historyMessageCount: number;
+  planHash: string;
 };
 export type InventoryRequest = {
   messageId: string;
   chatId: string;
   producerPhone: string;
   category: CommissionCategory;
+  categories?: CommissionCategory[];
+  items?: InventoryItem[];
+  commissionOverride?: number;
   price: number;
   commission: number;
   createdAt: string;
+  settlementId?: string;
+  settlementStatus?: "settled" | "reversed";
 };
 export type InventoryConfirmation = {
   messageId: string;
@@ -35,9 +56,15 @@ export type InventoryConfirmation = {
   settlementId?: string;
   consumerPhone: string;
   producerPhone: string;
+  approvalReactionBy?: string;
   category: CommissionCategory;
+  categories?: CommissionCategory[];
+  items?: InventoryItem[];
+  commissionOverride?: number;
   price: number;
   commission: number;
+  settlementIds?: Partial<Record<CommissionCategory, string>>;
+  settlements?: InventorySettlement[];
   status: "pending" | "settling" | "settled" | "rejecting" | "rejected" | "reversed";
   deleteCompleted: boolean;
   notificationCompleted: boolean;
@@ -89,6 +116,7 @@ export type ShahmState = {
   ledger: LedgerEntry[];
   inventoryRequests: InventoryRequest[];
   inventoryConfirmations: InventoryConfirmation[];
+  inventoryReconciliationRuns: InventoryReconciliationRun[];
   sessions: Record<string, { phone: string; role: "captain" | "accountant"; createdAt: string }>;
   topupRequests: TopupRequest[];
   receiptImages?: Record<string, string>;
@@ -109,7 +137,7 @@ export type TopupRequest = {
 
 export const GROUP_FLOOR_FEE_PER_CAPTAIN = 0.5;
 export const PASSENGER_COMMISSION_PER_FIVE = 0.75;
-export const ORDER_COMMISSION_PER_ORDER = 1;
+export const ORDER_COMMISSION_PER_FIVE = 1;
 
 export const money = (value: unknown): number =>
   Math.round(Number(value || 0) * 100) / 100;
@@ -125,6 +153,7 @@ export function normalizePhone(value: unknown): string {
 export function emptyStats(): Stats {
   return {
     passengers: 0,
+    rearSeats: 0,
     orders: 0,
     totalCommission: 0,
   };
@@ -137,7 +166,7 @@ export function defaultState(): ShahmState {
       groupLink: "",
       whatsappNumber: "",
       passengerCommission: PASSENGER_COMMISSION_PER_FIVE,
-      orderCommission: ORDER_COMMISSION_PER_ORDER,
+      orderCommission: ORDER_COMMISSION_PER_FIVE,
       groupFloorFee: GROUP_FLOOR_FEE_PER_CAPTAIN,
       lastGroupFloorChargeWeek: "",
       paymentMethods: [],
@@ -148,6 +177,7 @@ export function defaultState(): ShahmState {
     ledger: [],
     inventoryRequests: [],
     inventoryConfirmations: [],
+    inventoryReconciliationRuns: [],
     sessions: {},
     topupRequests: [],
   };
@@ -158,6 +188,7 @@ function normalizeStats(stats: unknown): Stats {
   const value = stats as Record<string, unknown>;
   return {
     passengers: Number(value.passengers) || 0,
+    rearSeats: Number(value.rearSeats) || 0,
     orders: Number(value.orders) || 0,
     totalCommission: money(value.totalCommission),
   };
@@ -176,7 +207,7 @@ function normalizeState(value: unknown): ShahmState {
       ...defaults.settings,
       ...(stored.settings || {}),
       passengerCommission: PASSENGER_COMMISSION_PER_FIVE,
-      orderCommission: ORDER_COMMISSION_PER_ORDER,
+      orderCommission: ORDER_COMMISSION_PER_FIVE,
       groupFloorFee: GROUP_FLOOR_FEE_PER_CAPTAIN,
       lastGroupFloorChargeWeek: stored.settings?.lastGroupFloorChargeWeek || "",
       paymentMethods: Array.isArray(stored.settings?.paymentMethods)
@@ -203,6 +234,9 @@ function normalizeState(value: unknown): ShahmState {
     ledger: Array.isArray(stored.ledger) ? stored.ledger : [],
     inventoryRequests: Array.isArray(stored.inventoryRequests) ? stored.inventoryRequests : [],
     inventoryConfirmations: Array.isArray(stored.inventoryConfirmations) ? stored.inventoryConfirmations : [],
+    inventoryReconciliationRuns: Array.isArray(stored.inventoryReconciliationRuns)
+      ? stored.inventoryReconciliationRuns
+      : [],
     sessions: stored.sessions && typeof stored.sessions === "object" ? stored.sessions : {},
     topupRequests: Array.isArray(stored.topupRequests) ? stored.topupRequests : [],
     receiptImages: stored.receiptImages && typeof stored.receiptImages === "object"
@@ -309,12 +343,24 @@ export function commissionFor(
   category: CommissionCategory,
   price: number,
 ): number {
-  if (category === "orders") return state.settings.orderCommission;
+  if (category === "orders") {
+    return money((roundedOrderQuantity(price) / 5) * state.settings.orderCommission);
+  }
   return money((roundedCommissionQuantity(price) / 5) * state.settings.passengerCommission);
 }
 
 export function roundedCommissionQuantity(price: number): number {
-  return Math.max(5, Math.ceil((Math.round(price) - 4) / 4) * 5);
+  return Math.max(5, Math.round(price / 5) * 5);
+}
+
+export function roundedOrderQuantity(price: number): number {
+  return Math.max(5, Math.round(price / 5) * 5);
+}
+
+function roundedQuantityForCategory(category: CommissionCategory, price: number): number {
+  return category === "orders"
+    ? roundedOrderQuantity(price)
+    : roundedCommissionQuantity(price);
 }
 
 export function recordCommission(
@@ -325,15 +371,13 @@ export function recordCommission(
   price: number,
   source: "automatic" | "manual",
   referenceId?: string,
+  commissionOverride?: number,
 ): number {
   if (consumer.phone === producer.phone) {
     throw new Error("المستهلك والمنتج يجب أن يكونا رقمين مختلفين");
   }
-  const amount = commissionFor(state, category, price);
-  if (consumer.balance < amount) {
-    throw new Error("رصيد المستهلك لا يغطي قيمة العمولة");
-  }
-  const quantity = roundedCommissionQuantity(price);
+  const amount = commissionOverride ?? commissionFor(state, category, price);
+  const quantity = roundedQuantityForCategory(category, price);
   consumer.balance = money(consumer.balance - amount);
   producer.balance = money(producer.balance + amount);
   consumer.stats = normalizeStats(consumer.stats);
@@ -343,7 +387,11 @@ export function recordCommission(
   consumer.stats.totalCommission = money(consumer.stats.totalCommission + amount);
   producer.stats.totalCommission = money(producer.stats.totalCommission + amount);
 
-  const label = category === "passengers" ? "برايفت" : "أوردر";
+  const label = category === "passengers"
+    ? "برايفت"
+    : category === "rearSeats"
+      ? "كرسي خلفي"
+      : "أوردر";
   const note = `جرد ${label} بسعر ${money(price)} د.أ — عمولة ${amount} د.أ`;
   addLedger(state, {
     type: "consumption",
@@ -369,7 +417,6 @@ export function recordCommission(
     price: money(price),
     ...(referenceId ? { commissionReferenceId: referenceId } : {}),
   });
-  if (consumer.balance <= 0) consumer.removedFromGroup = true;
   return amount;
 }
 
@@ -431,7 +478,9 @@ export function reverseCommission(
   );
   if (!producerEntry) return false;
   const amount = money(producerEntry.amount);
-  const quantity = roundedCommissionQuantity(price);
+  const quantity = producerEntry.quantity === undefined
+    ? roundedQuantityForCategory(category, price)
+    : money(producerEntry.quantity);
   consumer.balance = money(consumer.balance + amount);
   producer.balance = money(producer.balance - amount);
   consumer.stats = normalizeStats(consumer.stats);
@@ -441,7 +490,12 @@ export function reverseCommission(
   consumer.stats.totalCommission = money(consumer.stats.totalCommission - amount);
   producer.stats.totalCommission = money(producer.stats.totalCommission - amount);
 
-  const note = `عكس عمولة جرد ${category === "passengers" ? "برايفت" : "أوردر"} — التأكيد ${referenceId}`;
+  const label = category === "passengers"
+    ? "برايفت"
+    : category === "rearSeats"
+      ? "كرسي خلفي"
+      : "أوردر";
+  const note = `عكس عمولة جرد ${label} — التأكيد ${referenceId}`;
   addLedger(state, {
     type: "commissionReversal",
     accountType: "captain",
@@ -481,7 +535,6 @@ export async function chargeGroupFloorFee(weekKey: string): Promise<boolean> {
     for (const captain of state.captains) {
       if (captain.removedFromGroup) continue;
       captain.balance = money(captain.balance - fee);
-      if (captain.balance <= 0) captain.removedFromGroup = true;
       addLedger(state, {
         type: "groupFloor",
         accountType: "captain",
@@ -516,6 +569,7 @@ export function captainProfile(state: ShahmState, captain: Account) {
     pin: captain.pin,
     balance: captain.balance,
     removedFromGroup: captain.removedFromGroup,
+    nameSetupRequired: captain.nameSetupRequired === true,
     stats: captain.stats || emptyStats(),
     ledger: entries,
     paymentMethods: state.settings.paymentMethods.map(({ id, name, details }) => ({
@@ -587,6 +641,7 @@ export function accountantProfile(state: ShahmState, accountant: Account) {
     captains,
     totals: {
       passengers: commissionQuantity(state, "passengers"),
+      rearSeats: commissionQuantity(state, "rearSeats"),
       orders: commissionQuantity(state, "orders"),
     },
   };
@@ -598,7 +653,11 @@ export function commissionQuantity(
 ): number {
   return money(
     state.ledger
-      .filter((entry) => entry.type === "consumption" && entry.category === category)
+      .filter((entry) =>
+        entry.category === category &&
+        (entry.type === "consumption" ||
+          (entry.type === "commissionReversal" && entry.amount > 0)),
+      )
       .reduce((total, entry) => total + (entry.quantity || 0), 0),
   );
 }

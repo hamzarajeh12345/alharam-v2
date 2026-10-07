@@ -115,6 +115,84 @@ paths:
                 $ref: "#/components/schemas/CaptainProfile"
         "401":
           $ref: "#/components/responses/Unauthorized"
+  /captain/profile/name:
+    post:
+      operationId: setCaptainName
+      tags: [captain]
+      security:
+        - sessionToken: []
+      summary: Set the required profile name for a newly imported captain
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CaptainNameInput"
+      responses:
+        "200":
+          description: Captain profile name saved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /captain/change-password:
+    post:
+      operationId: changeCaptainPassword
+      tags: [captain]
+      security:
+        - sessionToken: []
+      summary: Change the signed-in captain's password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChangeCaptainPasswordInput"
+      responses:
+        "200":
+          description: Captain password changed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /admin/group-members/import-captains:
+    post:
+      operationId: importGroupCaptains
+      tags: [admin]
+      summary: Create captain accounts for currently unregistered group members
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ImportGroupCaptainsInput"
+      responses:
+        "200":
+          description: Captain accounts imported using the default initial password
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ImportGroupCaptainsResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "502":
+          description: GREEN-API request failed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /accountant/me:
     get:
       operationId: getAccountantMe
@@ -145,6 +223,80 @@ paths:
                 $ref: "#/components/schemas/AdminAccountsResponse"
         "401":
           $ref: "#/components/responses/Unauthorized"
+  /admin/inventory/reset:
+    post:
+      operationId: resetInventoryStats
+      tags: [admin]
+      summary: Reset inventory unit totals without changing wallet balances or ledger amounts
+      responses:
+        "200":
+          description: Inventory unit totals reset
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /admin/accountants/ledger/reset:
+    post:
+      operationId: resetAccountantLedger
+      tags: [admin]
+      summary: Delete accountant ledger entries without changing wallet balances
+      responses:
+        "200":
+          description: Accountant ledger entries cleared
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /admin/accountant/reset:
+    post:
+      operationId: resetAccountantAccount
+      tags: [admin]
+      summary: Clear one accountant's history while preserving the account and balance
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DeleteAccountInput"
+      responses:
+        "200":
+          description: Accountant ledger cleared and balance preserved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /admin/reset-password:
+    post:
+      operationId: resetAccountPassword
+      tags: [admin]
+      summary: Set a new password for an accountant or captain
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ResetAccountPasswordInput"
+      responses:
+        "200":
+          description: Account password reset
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /admin/ledger:
     get:
       operationId: getAdminLedger
@@ -284,6 +436,28 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/BotStatus"
+        "502":
+          description: GREEN-API request failed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /admin/group-members/preview:
+    get:
+      operationId: getAdminGroupMembersPreview
+      tags: [admin]
+      summary: Preview WhatsApp group members not yet registered as captains
+      responses:
+        "200":
+          description: Group members and current Shahm account registration status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminGroupMembersPreview"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
         "502":
           description: GREEN-API request failed
           content:
@@ -754,9 +928,10 @@ components:
       type: object
       properties:
         passengers: { type: number }
+        rearSeats: { type: number }
         orders: { type: number }
         totalCommission: { type: number }
-      required: [passengers, orders, totalCommission]
+      required: [passengers, rearSeats, orders, totalCommission]
     AccountFields:
       type: object
       properties:
@@ -839,7 +1014,8 @@ components:
               type: array
               items:
                 $ref: "#/components/schemas/CaptainPaymentMethod"
-      required: [stats, ledger, paymentMethods]
+            nameSetupRequired: { type: boolean }
+      required: [stats, ledger, paymentMethods, nameSetupRequired]
     AccountantProfile:
       allOf:
         - $ref: "#/components/schemas/ProfileAccount"
@@ -853,8 +1029,9 @@ components:
               type: object
               properties:
                 passengers: { type: number }
+                rearSeats: { type: number }
                 orders: { type: number }
-              required: [passengers, orders]
+              required: [passengers, rearSeats, orders]
             ledger:
               type: array
               items:
@@ -877,7 +1054,34 @@ components:
         name: { type: string }
         role: { type: string }
         balance: { type: number }
-      required: [token, name, role, balance]
+        nameSetupRequired: { type: boolean }
+      required: [token, name, role, balance, nameSetupRequired]
+    CaptainNameInput:
+      type: object
+      properties:
+        name: { type: string, minLength: 1, maxLength: 120 }
+      required: [name]
+    ChangeCaptainPasswordInput:
+      type: object
+      properties:
+        currentPassword: { type: string, minLength: 1 }
+        newPassword: { type: string, minLength: 1 }
+      required: [currentPassword, newPassword]
+    ImportGroupCaptainsResult:
+      type: object
+      properties:
+        createdCount: { type: integer }
+        skippedCount: { type: integer }
+      required: [createdCount, skippedCount]
+    ImportGroupCaptainsInput:
+      type: object
+      properties:
+        phones:
+          type: array
+          minItems: 1
+          maxItems: 1000
+          items: { type: string, minLength: 1 }
+      required: [phones]
     LedgerEntry:
       type: object
       properties:
@@ -893,7 +1097,7 @@ components:
         createdAt: { type: string }
         category:
           type: string
-          enum: [passengers, orders]
+          enum: [passengers, rearSeats, orders]
         quantity: { type: number }
         price: { type: number }
       required: [id, type, phone, amount, note, linkedPhone, createdAt]
@@ -910,8 +1114,9 @@ components:
           type: object
           properties:
             passengers: { type: number }
+            rearSeats: { type: number }
             orders: { type: number }
-          required: [passengers, orders]
+          required: [passengers, rearSeats, orders]
         commissions:
           type: object
           properties:
@@ -956,6 +1161,15 @@ components:
           type: string
           enum: [captain, accountant]
       required: [phone, amount]
+    ResetAccountPasswordInput:
+      type: object
+      properties:
+        phone: { type: string, minLength: 1 }
+        accountType:
+          type: string
+          enum: [captain, accountant]
+        password: { type: string, minLength: 1 }
+      required: [phone, accountType, password]
     DeleteAccountInput:
       type: object
       properties:
@@ -976,6 +1190,22 @@ components:
         connected: { type: boolean }
         status: { type: string }
       required: [configured, connected, status]
+    AdminGroupMembersPreview:
+      type: object
+      properties:
+        members:
+          type: array
+          items:
+            type: object
+            properties:
+              name: { type: string }
+              phone: { type: string }
+              status:
+                type: string
+                enum: [unregistered, captain, accountant]
+            required: [name, phone, status]
+        unregisteredCount: { type: integer }
+      required: [members, unregisteredCount]
     InventoryRequest:
       type: object
       properties:
@@ -983,7 +1213,21 @@ components:
         producerPhone: { type: string }
         category:
           type: string
-          enum: [passengers, orders]
+          enum: [passengers, rearSeats, orders]
+        categories:
+          type: array
+          items:
+            type: string
+            enum: [passengers, rearSeats, orders]
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              category: { type: string, enum: [passengers, rearSeats, orders] }
+              price: { type: number }
+            required: [category, price]
+        commissionOverride: { type: number }
         price: { type: number }
         commission: { type: number }
         createdAt: { type: string }
@@ -997,7 +1241,21 @@ components:
         producerPhone: { type: string }
         category:
           type: string
-          enum: [passengers, orders]
+          enum: [passengers, rearSeats, orders]
+        categories:
+          type: array
+          items:
+            type: string
+            enum: [passengers, rearSeats, orders]
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              category: { type: string, enum: [passengers, rearSeats, orders] }
+              price: { type: number }
+            required: [category, price]
+        commissionOverride: { type: number }
         price: { type: number }
         commission: { type: number }
         status:
@@ -1022,7 +1280,7 @@ components:
         producerPhone: { type: string, minLength: 1 }
         category:
           type: string
-          enum: [passengers, orders]
+          enum: [passengers, rearSeats, orders]
         price: { type: number, exclusiveMinimum: 0 }
       required: [consumerPhone, producerPhone, category, price]
     EntryResponse:

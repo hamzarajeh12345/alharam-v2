@@ -11,4 +11,5 @@ export interface LoginResponse {
   name: string;
   role: string;
   balance: number;
+  nameSetupRequired: boolean;
 }

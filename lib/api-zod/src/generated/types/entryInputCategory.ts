@@ -11,5 +11,6 @@ export type EntryInputCategory = typeof EntryInputCategory[keyof typeof EntryInp
 
 export const EntryInputCategory = {
   passengers: 'passengers',
+  rearSeats: 'rearSeats',
   orders: 'orders',
 } as const;

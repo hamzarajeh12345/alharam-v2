@@ -8,6 +8,7 @@
 
 export interface Stats {
   passengers: number;
+  rearSeats: number;
   orders: number;
   totalCommission: number;
 }

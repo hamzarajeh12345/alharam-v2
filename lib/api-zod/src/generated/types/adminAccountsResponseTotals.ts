@@ -8,5 +8,6 @@
 
 export type AdminAccountsResponseTotals = {
   passengers: number;
+  rearSeats: number;
   orders: number;
 };

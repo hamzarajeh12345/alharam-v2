@@ -4,11 +4,14 @@ import {
   AddCaptainToGroupBody,
   ApproveSignupRequestParams,
   CaptainLoginBody,
+  ChangeCaptainPasswordBody,
   CreateAccountantBody,
   CreateCaptainBody,
   CreateCommissionEntryBody,
   DeleteAccountBody,
   GetBotStatusResponse,
+  ImportGroupCaptainsResponse,
+  ImportGroupCaptainsBody,
   GetAccountantMeResponse,
   GetAdminAccountsResponse,
   GetAdminInventoryResponse,
@@ -17,8 +20,10 @@ import {
   GetCaptainMeResponse,
   GetSignupRequestsResponse,
   RemoveCaptainFromGroupBody,
+  ResetAccountPasswordBody,
   RejectSignupRequestParams,
   SendAccountantBalanceBody,
+  SetCaptainNameBody,
   SubmitSignupBody,
   UpdateAdminSettingsBody,
   WithdrawAccountBody,
@@ -63,11 +68,12 @@ import {
   type TopupRequest,
   commissionFor,
   commissionQuantity,
-  ORDER_COMMISSION_PER_ORDER,
+  ORDER_COMMISSION_PER_FIVE,
   PASSENGER_COMMISSION_PER_FIVE,
   recordCommission,
 } from "../lib/shahm-state";
 import {
+  getGroupMembersPost,
   getGreenApiInstanceStatus,
   isGreenApiConfigured,
   isGreenApiWebhookAuthorized,
@@ -81,6 +87,7 @@ import { portalMode } from "../lib/portal";
 const router: IRouter = Router();
 const ADMIN_KEY = process.env.ADMIN_KEY;
 const SESSION_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
+const GROUP_IMPORT_INITIAL_PASSWORD = "123456";
 if (portalMode === "staff" && !ADMIN_KEY) {
   throw new Error("ADMIN_KEY must be set to protect administrative routes");
 }
@@ -108,6 +115,7 @@ function requireSession(
   res: Response,
   state: ShahmState,
   role: "captain" | "accountant",
+  allowNameSetup = false,
 ): Account | null {
   const token = String(req.get("x-token") || "");
   const session = state.sessions[token];
@@ -125,6 +133,10 @@ function requireSession(
       : findAccountant(state, session.phone);
   if (!account) {
     error(res, 404, "الحساب غير موجود");
+    return null;
+  }
+  if (role === "captain" && account.nameSetupRequired && !allowNameSetup) {
+    error(res, 403, "أكمل إدخال اسمك قبل استخدام الحساب");
     return null;
   }
   return account;
@@ -220,6 +232,7 @@ async function login(
     name: account.name,
     role,
     balance: account.balance,
+    nameSetupRequired: role === "captain" && account.nameSetupRequired === true,
   });
 }
 
@@ -232,9 +245,53 @@ router.post("/accountant/login", async (req, res): Promise<void> => {
 
 router.get("/captain/me", async (req, res): Promise<void> => {
   const state = await getState();
-  const account = requireSession(req, res, state, "captain");
+  const account = requireSession(req, res, state, "captain", true);
   if (!account) return;
   res.json(GetCaptainMeResponse.parse(captainProfile(state, account)));
+});
+
+router.post("/captain/profile/name", async (req, res): Promise<void> => {
+  const parsed = SetCaptainNameBody.safeParse(req.body);
+  const name = parsed.success ? parsed.data.name.trim() : "";
+  if (!parsed.success || !name) {
+    error(res, 400, "الاسم مطلوب");
+    return;
+  }
+  const saved = await updateStateAtomically((state) => {
+    const account = requireSession(req, res, state, "captain", true);
+    if (!account) return false;
+    if (!account.nameSetupRequired) {
+      error(res, 409, "تم إعداد اسم هذا الحساب مسبقاً");
+      return false;
+    }
+    account.name = name;
+    account.nameSetupRequired = false;
+    return true;
+  });
+  if (saved) res.json({ ok: true, message: "تم حفظ الاسم" });
+});
+
+router.post("/captain/change-password", async (req, res): Promise<void> => {
+  const parsed = ChangeCaptainPasswordBody.safeParse(req.body);
+  if (!parsed.success) {
+    error(res, 400, "أدخل كلمة المرور الحالية والجديدة");
+    return;
+  }
+  const changed = await updateStateAtomically((state) => {
+    const account = requireSession(req, res, state, "captain");
+    if (!account) return false;
+    if (!verifyPassword(parsed.data.currentPassword, account.password)) {
+      error(res, 400, "كلمة المرور الحالية غير صحيحة");
+      return false;
+    }
+    account.password = hashPassword(parsed.data.newPassword);
+    const currentToken = String(req.get("x-token") || "");
+    for (const [token, session] of Object.entries(state.sessions)) {
+      if (session.phone === account.phone && token !== currentToken) delete state.sessions[token];
+    }
+    return true;
+  });
+  if (changed) res.json({ ok: true, message: "تم تغيير كلمة المرور" });
 });
 
 router.get("/accountant/me", async (req, res): Promise<void> => {
@@ -254,6 +311,7 @@ router.get("/admin/accounts", async (req, res): Promise<void> => {
     captains,
     totals: {
       passengers: commissionQuantity(state, "passengers"),
+      rearSeats: commissionQuantity(state, "rearSeats"),
       orders: commissionQuantity(state, "orders"),
     },
     commissions: {
@@ -272,6 +330,97 @@ router.get("/admin/accounts", async (req, res): Promise<void> => {
   res.json(GetAdminAccountsResponse.parse(result));
 });
 
+router.post("/admin/inventory/reset", async (req, res): Promise<void> => {
+  if (!requireAdmin(req, res)) return;
+  const state = await getState();
+  for (const entry of state.ledger) {
+    if (entry.category) entry.quantity = 0;
+  }
+  for (const captain of state.captains) {
+    captain.stats = captain.stats || emptyStats();
+    captain.stats.passengers = 0;
+    captain.stats.rearSeats = 0;
+    captain.stats.orders = 0;
+  }
+  await saveState(state);
+  res.json({ ok: true, message: "تم تصفير وحدات الجرد" });
+});
+
+router.post("/admin/accountants/ledger/reset", async (req, res): Promise<void> => {
+  if (!requireAdmin(req, res)) return;
+  const deletedEntries = await updateStateAtomically((state) => {
+    const accountantPhones = new Set(state.accountants.map((account) => account.phone));
+    const captainPhones = new Set(state.captains.map((account) => account.phone));
+    const originalLength = state.ledger.length;
+    state.ledger = state.ledger.filter((entry) => {
+      if (entry.accountType === "accountant") return false;
+      if (entry.accountType === "captain") return true;
+      return !accountantPhones.has(entry.phone) || captainPhones.has(entry.phone);
+    });
+    return originalLength - state.ledger.length;
+  });
+  res.json({
+    ok: true,
+    message: `تم تصفير حركات المحاسبين (${deletedEntries} حركة) دون تغيير الأرصدة`,
+  });
+});
+
+router.post("/admin/accountant/reset", async (req, res): Promise<void> => {
+  if (!requireAdmin(req, res)) return;
+  const parsed = DeleteAccountBody.safeParse(req.body);
+  if (!parsed.success || parsed.data.accountType !== "accountant") {
+    error(res, 400, "رقم المحاسب مطلوب");
+    return;
+  }
+  const phone = normalizePhone(parsed.data.phone);
+  const deletedEntries = await updateStateAtomically((state) => {
+    const accountant = findAccountant(state, phone);
+    if (!accountant) return null;
+    const hasCaptainRole = state.captains.some((captain) => captain.phone === accountant.phone);
+    const originalLength = state.ledger.length;
+    state.ledger = state.ledger.filter((entry) =>
+      normalizePhone(entry.phone) !== accountant.phone ||
+      entry.accountType === "captain" ||
+      (entry.accountType !== "accountant" && hasCaptainRole),
+    );
+    return originalLength - state.ledger.length;
+  });
+  if (deletedEntries === null) {
+    error(res, 404, "المحاسب غير موجود");
+    return;
+  }
+  res.json({
+    ok: true,
+    message: `تم تصفير سجل المحاسب (${deletedEntries} حركة) مع إبقاء الرصيد والحساب كما هما`,
+  });
+});
+
+router.post("/admin/reset-password", async (req, res): Promise<void> => {
+  if (!requireAdmin(req, res)) return;
+  const parsed = ResetAccountPasswordBody.safeParse(req.body);
+  if (!parsed.success) {
+    error(res, 400, "رقم الحساب وكلمة السر الجديدة مطلوبان");
+    return;
+  }
+  const state = await getState();
+  const phone = normalizePhone(parsed.data.phone);
+  const account = parsed.data.accountType === "captain"
+    ? findCaptain(state, phone)
+    : findAccountant(state, phone);
+  if (!account) {
+    error(res, 404, "الحساب غير موجود");
+    return;
+  }
+  account.password = hashPassword(parsed.data.password);
+  for (const [token, session] of Object.entries(state.sessions)) {
+    if (session.phone === phone && session.role === parsed.data.accountType) {
+      delete state.sessions[token];
+    }
+  }
+  await saveState(state);
+  res.json({ ok: true, message: "تم تحديث كلمة السر" });
+});
+
 router.get("/admin/ledger", async (req, res): Promise<void> => {
   if (!requireAdmin(req, res)) return;
   const state = await getState();
@@ -286,16 +435,22 @@ router.get("/admin/inventory", async (req, res): Promise<void> => {
       messageId,
       producerPhone,
       category,
+      categories,
+      items,
+      commissionOverride,
       price,
       commission,
       createdAt,
-    }) => ({ messageId, producerPhone, category, price, commission, createdAt })),
+    }) => ({ messageId, producerPhone, category, categories, items, commissionOverride, price, commission, createdAt })),
     confirmations: state.inventoryConfirmations.map(({
       messageId,
       requestMessageId,
       consumerPhone,
       producerPhone,
       category,
+      categories,
+      items,
+      commissionOverride,
       price,
       commission,
       status,
@@ -306,6 +461,9 @@ router.get("/admin/inventory", async (req, res): Promise<void> => {
       consumerPhone,
       producerPhone,
       category,
+      categories,
+      items,
+      commissionOverride,
       price,
       commission,
       status,
@@ -344,7 +502,7 @@ router.post("/admin/settings", async (req, res): Promise<void> => {
     state.settings.whatsappNumber = normalizePhone(input.whatsappNumber);
   }
   state.settings.passengerCommission = PASSENGER_COMMISSION_PER_FIVE;
-  state.settings.orderCommission = ORDER_COMMISSION_PER_ORDER;
+  state.settings.orderCommission = ORDER_COMMISSION_PER_FIVE;
   if (input.paymentMethods !== undefined) {
     const paymentMethods: PaymentMethod[] = input.paymentMethods.map((method) => ({
       id: method.id.trim(),
@@ -383,6 +541,79 @@ router.get("/admin/bot/status", async (req, res): Promise<void> => {
   } catch (err) {
     logger.error({ err }, "Failed to check GREEN-API status");
     error(res, 502, "تعذر التحقق من اتصال بوت واتساب");
+  }
+});
+
+router.get("/admin/group-members/preview", async (req, res): Promise<void> => {
+  if (!requireAdmin(req, res)) return;
+  const state = await getState();
+  const groupId = normalizeGroupId(state.settings.groupId);
+  if (!isGreenApiConfigured() || !groupId) {
+    error(res, 400, "يجب إعداد اتصال GREEN-API ومعرّف الجروب أولاً");
+    return;
+  }
+  try {
+    const members = await getGroupMembersPost(groupId);
+    const preview = members.map((member) => {
+      const phone = normalizePhone(member.phone);
+      const captain = findCaptain(state, phone);
+      const accountant = findAccountant(state, phone);
+      return {
+        name: member.name,
+        phone,
+        status: captain ? "captain" : accountant ? "accountant" : "unregistered",
+      } as const;
+    }).filter((member) => member.phone);
+    res.json({
+      members: preview,
+      unregisteredCount: preview.filter((member) => member.status === "unregistered").length,
+    });
+  } catch (err) {
+    logger.error({ err }, "Failed to fetch GREEN-API group members for captain preview");
+    error(res, 502, "تعذر جلب أعضاء الجروب من واتساب");
+  }
+});
+
+router.post("/admin/group-members/import-captains", async (req, res): Promise<void> => {
+  if (!requireAdmin(req, res)) return;
+  const parsed = ImportGroupCaptainsBody.safeParse(req.body);
+  if (!parsed.success) {
+    error(res, 400, "اختر الأعضاء غير المسجلين من المعاينة أولاً");
+    return;
+  }
+  const requestedPhones = new Set(parsed.data.phones.map(normalizePhone).filter(Boolean));
+  const state = await getState();
+  const groupId = normalizeGroupId(state.settings.groupId);
+  if (!isGreenApiConfigured() || !groupId) {
+    error(res, 400, "يجب إعداد اتصال GREEN-API ومعرّف الجروب أولاً");
+    return;
+  }
+  try {
+    const members = await getGroupMembersPost(groupId);
+    const createdCount = await updateStateAtomically((latestState) => {
+      let created = 0;
+      for (const member of members) {
+        const phone = normalizePhone(member.phone);
+        if (!requestedPhones.has(phone) || findCaptain(latestState, phone) || findAccountant(latestState, phone)) continue;
+        const account = newAccount({
+          name: member.name || phone,
+          phone,
+          email: "",
+          password: GROUP_IMPORT_INITIAL_PASSWORD,
+        }, true);
+        account.nameSetupRequired = true;
+        latestState.captains.unshift(account);
+        created += 1;
+      }
+      return created;
+    });
+    res.json(ImportGroupCaptainsResponse.parse({
+      createdCount,
+      skippedCount: requestedPhones.size - createdCount,
+    }));
+  } catch (err) {
+    logger.error({ err }, "Failed to import GREEN-API group members as captains");
+    error(res, 502, "تعذر إنشاء حسابات أعضاء الجروب");
   }
 });
 
@@ -521,9 +752,6 @@ router.post("/admin/withdraw", async (req, res): Promise<void> => {
     note: "سحب رصيد من غرفة الإدارة",
     linkedPhone: "",
   });
-  if (parsed.data.accountType === "captain" || (!parsed.data.accountType && account === findCaptain(state, phone))) {
-    account.removedFromGroup = account.balance <= 0;
-  }
   await saveState(state);
   res.json({ balance: account.balance });
 });
@@ -582,10 +810,6 @@ async function markGroupMembership(
     error(res, 404, "الكابتن غير موجود");
     return;
   }
-  if (added && account.balance <= 0) {
-    error(res, 400, "اشحن الرصيد أولًا قبل الإضافة للجروب");
-    return;
-  }
   account.removedFromGroup = !added;
   addLedger(state, {
     type: "system",
@@ -633,15 +857,28 @@ async function resolveSignupRequest(
     return;
   }
   const request = state.signupRequests.find(
-    (candidate) => candidate.id === params.data.id && candidate.status === "pending",
+    (candidate) =>
+      candidate.id === params.data.id &&
+      (candidate.status === "pending" || (approve && candidate.status === "rejected")),
   );
   if (!request) {
     error(res, 404, "الطلب غير موجود");
     return;
   }
   if (approve) {
-    if (findCaptain(state, request.phone)) {
-      error(res, 409, "حساب الكابتن موجود مسبقًا");
+    const existingCaptain = findCaptain(state, request.phone);
+    if (existingCaptain) {
+      existingCaptain.name = request.name;
+      existingCaptain.email = request.email;
+      existingCaptain.password = request.password;
+      for (const [token, session] of Object.entries(state.sessions)) {
+        if (session.role === "captain" && session.phone === existingCaptain.phone) {
+          delete state.sessions[token];
+        }
+      }
+      request.status = "approved";
+      await saveState(state);
+      res.status(201).json(CreateCaptainResponse.parse(publicCaptain(existingCaptain)));
       return;
     }
     if (findAccountant(state, request.phone)) {
@@ -1011,10 +1248,6 @@ router.post("/accountant/entry", async (req, res): Promise<void> => {
     return;
   }
   const amount = commissionFor(state, parsed.data.category, parsed.data.price);
-  if (consumer.balance < amount) {
-    error(res, 400, "محفظة المستهلك لا تكفي");
-    return;
-  }
   recordCommission(
     state,
     consumer,

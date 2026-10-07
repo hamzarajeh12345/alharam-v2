@@ -11,6 +11,21 @@ type GroupPhoneIndex = Map<string, string>;
 const groupPhoneIndexCache = new Map<string, { expiresAt: number; index: GroupPhoneIndex }>();
 const groupPhoneIndexInFlight = new Map<string, Promise<GroupPhoneIndex>>();
 
+class GreenApiHttpError extends Error {
+  constructor(method: string, readonly status: number) {
+    super(
+      status === 466
+        ? `GREEN-API ${method} quota exceeded (HTTP 466)`
+        : `GREEN-API ${method} failed with HTTP ${status}`,
+    );
+    this.name = "GreenApiHttpError";
+  }
+}
+
+export function isGreenApiQuotaExceeded(error: unknown): boolean {
+  return error instanceof GreenApiHttpError && error.status === 466;
+}
+
 function getConfig(): GreenApiConfig | null {
   const baseUrl = process.env.GREEN_API_URL?.trim().replace(/\/+$/, "");
   const instanceId = process.env.GREEN_API_INSTANCE_ID?.trim();
@@ -39,7 +54,7 @@ async function requestGreenApi(
   method: string,
   httpMethod: "GET" | "POST",
   body?: Record<string, unknown>,
-): Promise<Record<string, unknown>> {
+): Promise<Record<string, unknown> | unknown[]> {
   const config = getConfig();
   if (!config) throw new Error("GREEN-API credentials are not configured");
   const response = await fetch(
@@ -52,7 +67,7 @@ async function requestGreenApi(
     },
   );
   if (!response.ok) {
-    throw new Error(`GREEN-API ${method} failed with HTTP ${response.status}`);
+    throw new GreenApiHttpError(method, response.status);
   }
   if (response.status === 204) return {};
   const responseText = await response.text();
@@ -61,11 +76,11 @@ async function requestGreenApi(
   if (!result || typeof result !== "object") {
     throw new Error(`GREEN-API ${method} returned an invalid response`);
   }
-  return result as Record<string, unknown>;
+  return result as Record<string, unknown> | unknown[];
 }
 
 export async function getGreenApiInstanceStatus(): Promise<string> {
-  const result = await requestGreenApi("getStateInstance", "GET");
+  const result = await requestGreenApi("getStateInstance", "GET") as Record<string, unknown>;
   const status = result.stateInstance;
   if (typeof status !== "string") {
     throw new Error("GREEN-API returned no instance state");
@@ -74,7 +89,17 @@ export async function getGreenApiInstanceStatus(): Promise<string> {
 }
 
 export async function getGreenApiMessage(chatId: string, messageId: string): Promise<Record<string, unknown>> {
-  return requestGreenApi("getMessage", "POST", { chatId, idMessage: messageId });
+  return await requestGreenApi("getMessage", "POST", { chatId, idMessage: messageId }) as Record<string, unknown>;
+}
+
+export async function getGreenApiChatHistory(chatId: string, count = 10_000): Promise<Record<string, unknown>[]> {
+  const result = await requestGreenApi("getChatHistory", "POST", { chatId, count });
+  if (!Array.isArray(result)) {
+    throw new Error("GREEN-API returned an invalid chat history");
+  }
+  return result.filter((message): message is Record<string, unknown> =>
+    Boolean(message) && typeof message === "object" && !Array.isArray(message),
+  );
 }
 
 export async function resolveGreenApiGroupPhone(chatId: string, senderId: string): Promise<string | null> {
@@ -85,7 +110,8 @@ export async function resolveGreenApiGroupPhone(chatId: string, senderId: string
   if (!index || index.expiresAt <= Date.now()) {
     let pending = groupPhoneIndexInFlight.get(chatId);
     if (!pending) {
-      pending = requestGreenApi("getGroupData", "POST", { groupId: chatId }).then((result) => {
+      pending = requestGreenApi("getGroupData", "POST", { groupId: chatId }).then((response) => {
+        const result = response as Record<string, unknown>;
         const nextIndex: GroupPhoneIndex = new Map();
         const participants = Array.isArray(result.participants) ? result.participants : [];
         for (const participant of participants) {
@@ -120,7 +146,7 @@ export async function deleteGreenApiMessage(chatId: string, messageId: string): 
     chatId,
     idMessage: messageId,
     onlySenderDelete: false,
-  });
+  }) as Record<string, unknown>;
   if (result.result === false) {
     throw new Error("GREEN-API declined to delete the message");
   }
@@ -130,10 +156,10 @@ export async function isGreenApiGroupAdmin(chatId: string): Promise<boolean | nu
   const config = getConfig();
   if (!config) return null;
   try {
-    const settings = await requestGreenApi("getSettings", "GET");
+    const settings = await requestGreenApi("getSettings", "GET") as Record<string, unknown>;
     const wid = stringValue(settings.wid);
     if (!wid) return null;
-    const result = await requestGreenApi("getGroupData", "POST", { groupId: chatId });
+    const result = await requestGreenApi("getGroupData", "POST", { groupId: chatId }) as Record<string, unknown>;
     const normalizeWid = (value: unknown): string =>
       typeof value === "string"
         ? value.split("@")[0].split(":")[0].replace(/\D/gu, "")
@@ -153,9 +179,10 @@ export async function isGreenApiGroupAdmin(chatId: string): Promise<boolean | nu
     for (const participant of participants) {
       if (!participant || typeof participant !== "object") continue;
       const entry = participant as Record<string, unknown>;
-      const id = typeof entry.id === "string" ? entry.id
-        : typeof entry.phoneNumber === "string" ? entry.phoneNumber : "";
-      if (normalizeWid(id) === botNumber) return entry.isAdmin === true || entry.isSuperAdmin === true;
+      const ids = [entry.id, entry.phoneNumber, entry.lid];
+      if (ids.some((id) => normalizeWid(id) === botNumber)) {
+        return entry.isAdmin === true || entry.isSuperAdmin === true;
+      }
     }
     logger.info({ participantsCount: participants.length, groupAdminsCount: groupAdmins.length }, "Instance wid not found among group participants or admins");
     return false;
@@ -178,26 +205,35 @@ export async function sendGreenApiMessage(
     chatId,
     message,
     ...(quotedMessageId ? { quotedMessageId } : {}),
-  });
+  }) as Record<string, unknown>;
   const idMessage = result.idMessage;
   return typeof idMessage === "string" ? idMessage : null;
 }
 
-export async function getGroupMembersPost(chatId: string): Promise<string[]> {
+export type GreenApiGroupMember = {
+  phone: string;
+  name: string;
+};
+
+export async function getGroupMembersPost(chatId: string): Promise<GreenApiGroupMember[]> {
   const config = getConfig();
   if (!config) throw new Error("GREEN-API credentials are not configured");
-  const result = await requestGreenApi("getGroupData", "POST", { groupId: chatId });
+  const result = await requestGreenApi("getGroupData", "POST", { groupId: chatId }) as Record<string, unknown>;
   const participantsRaw = Array.isArray(result.participants) ? result.participants : [];
-  const members: string[] = [];
+  const members = new Map<string, GreenApiGroupMember>();
   for (const participant of participantsRaw) {
     if (!participant || typeof participant !== "object") continue;
     const entry = participant as Record<string, unknown>;
-    const id = typeof entry.id === "string"
-      ? entry.id
-      : typeof entry.phoneNumber === "string"
-        ? entry.phoneNumber
-        : "";
-    if (id.endsWith("@c.us")) members.push(id);
+    const id = [entry.phoneNumber, entry.id].find(
+      (value): value is string =>
+        typeof value === "string" && value.toLowerCase().endsWith("@c.us"),
+    );
+    if (!id) continue;
+    const phone = id.slice(0, -"@c.us".length);
+    const name = [entry.name, entry.contactName, entry.pushName, entry.shortName].find(
+      (value): value is string => typeof value === "string" && value.trim().length > 0,
+    )?.trim() ?? "";
+    members.set(phone, { phone, name });
   }
-  return members;
+  return [...members.values()];
 }

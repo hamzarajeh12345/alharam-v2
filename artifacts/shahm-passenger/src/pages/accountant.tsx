@@ -19,6 +19,7 @@ import { Shell } from '@/components/shell';
 import {
   AccountantCaptainRows,
   Button,
+  CaptainAccountStatementButton,
   Empty,
   Feedback,
   Field,
@@ -71,7 +72,7 @@ export default function Accountant() {
   const [entry, setEntry] = useState({
     consumerPhone: '',
     producerPhone: '',
-    category: 'passengers' as 'passengers' | 'orders',
+    category: 'passengers' as 'passengers' | 'rearSeats' | 'orders',
     price: '',
   });
   const [feedback, setFeedback] = useState('');
@@ -137,9 +138,10 @@ export default function Accountant() {
       <div><p className="mb-1 text-sm font-bold text-primary">مساحة المحاسب</p><h2 className="text-3xl font-extrabold">أهلاً، {data.name}</h2><p className="mt-2 text-sm text-muted-foreground">تابع المحافظ وسجّل تحويل العمولة بين الكابتنين.</p></div>
       <span className="rounded-xl border bg-card px-3 py-2 font-mono text-xs text-muted-foreground">{data.phone}</span>
     </div>
-    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-6">
       <Metric label="الرصيد المتاح" value={money(data.balance)} icon={CircleDollarSign} tone="accent" />
       <Metric label="وحدات الركاب / برايفت" value={data.totals.passengers} icon={Users} />
+      <Metric label="وحدات الكراسي الخلفية" value={data.totals.rearSeats} icon={Users} tone="blue" />
       <Metric label="وحدات الأوردرات" value={data.totals.orders} icon={BarChart3} tone="blue" />
       <Metric label="عدد الكباتن" value={data.captains.length} icon={Users} />
       <Metric label="شحنات هذا الأسبوع" value={money(data.weeklyTopupOutflow)} icon={CircleDollarSign} />
@@ -150,7 +152,11 @@ export default function Accountant() {
     </Panel>
     <div className="mt-6 grid gap-6 xl:grid-cols-[1.15fr_.85fr]">
       <Panel>
-        <SectionTitle eyebrow="المحافظ" title="كباتن الجروب" />
+        <SectionTitle
+          eyebrow="المحافظ"
+          title="كباتن الجروب"
+          action={<CaptainAccountStatementButton captains={data.captains} />}
+        />
         {data.captains.length
           ? <AccountantCaptainRows accounts={data.captains} onRemove={removeCaptain} />
           : <Empty text="لا توجد حسابات كباتن" />}
@@ -182,6 +188,7 @@ export default function Accountant() {
             <Field label="رقم المستهلك" type="tel" value={entry.consumerPhone} onChange={(event) => setEntry({ ...entry, consumerPhone: event.target.value })} required />
             <SelectField label="نوع الطلب" value={entry.category} onChange={(event) => setEntry({ ...entry, category: event.target.value as typeof entry.category })}>
               <option value="passengers">راكب / برايفت / شب / بنت / إرسال / استقبال / حمل</option>
+              <option value="rearSeats">كرسي خلفي</option>
               <option value="orders">أوردر</option>
             </SelectField>
             <Field label="سعر الطلب (د.أ)" type="number" min="0.01" step="0.01" value={entry.price} onChange={(event) => setEntry({ ...entry, price: event.target.value })} required />
