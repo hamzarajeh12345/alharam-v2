@@ -4,7 +4,6 @@ import {
   AddCaptainToGroupBody,
   ApproveSignupRequestParams,
   CaptainLoginBody,
-  ChangeCaptainPasswordBody,
   CreateAccountantBody,
   CreateCaptainBody,
   CreateCommissionEntryBody,
@@ -277,23 +276,8 @@ router.post("/captain/profile/name", async (req, res): Promise<void> => {
   if (saved) res.json({ ok: true, message: "تم حفظ الاسم" });
 });
 
-router.post("/captain/change-password", async (req, res): Promise<void> => {
-  const parsed = ChangeCaptainPasswordBody.safeParse(req.body);
-  if (!parsed.success) {
-    error(res, 400, "أدخل كلمة المرور الحالية والجديدة");
-    return;
-  }
-  const changed = await updateStateAtomically((state) => {
-    const account = requireSession(req, res, state, "captain");
-    if (!account) return false;
-    if (!verifyPassword(parsed.data.currentPassword, account.password)) {
-      error(res, 400, "كلمة المرور الحالية غير صحيحة");
-      return false;
-    }
-    account.password = hashPassword(parsed.data.newPassword);
-    return true;
-  });
-  if (changed) res.json({ ok: true, message: "تم تغيير كلمة المرور" });
+router.post("/captain/change-password", async (_req, res): Promise<void> => {
+  error(res, 403, "تغيير كلمة المرور غير متاح؛ كلمة مرور الكباتن ثابتة 123456");
 });
 
 router.get("/accountant/me", async (req, res): Promise<void> => {
