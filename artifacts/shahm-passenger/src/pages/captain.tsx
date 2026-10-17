@@ -4,7 +4,6 @@ import { useLocation } from 'wouter';
 import {
   getGetCaptainMeQueryKey,
   useCreateTopupRequest,
-  useChangeCaptainPassword,
   useGetCaptainMe,
   useSetCaptainName,
   useUploadReceiptImage,
@@ -30,10 +29,8 @@ export default function Captain() {
   const me = useGetCaptainMe({ query: { queryKey: getGetCaptainMeQueryKey(), retry: 1 } });
   const topupRequest = useCreateTopupRequest();
   const setCaptainName = useSetCaptainName();
-  const changePassword = useChangeCaptainPassword();
   const uploadImage = useUploadReceiptImage();
   const [profileName, setProfileName] = useState('');
-  const [passwordForm, setPasswordForm] = useState({ currentPassword: '', newPassword: '' });
   const [accountFeedback, setAccountFeedback] = useState('');
   const [topup, setTopup] = useState({ amount: '', note: '', receiptUrl: '' });
   const [imagePreview, setImagePreview] = useState('');
@@ -62,23 +59,6 @@ export default function Captain() {
           void me.refetch();
         },
         onError: () => showAccountFeedback('تعذر حفظ الاسم، حاول مرة أخرى'),
-      },
-    );
-  };
-  const submitPasswordChange = (event: React.FormEvent) => {
-    event.preventDefault();
-    if (!passwordForm.currentPassword || !passwordForm.newPassword) {
-      showAccountFeedback('أدخل كلمة المرور الحالية والجديدة');
-      return;
-    }
-    changePassword.mutate(
-      { data: passwordForm },
-      {
-        onSuccess: () => {
-          showAccountFeedback('تم تغيير كلمة المرور');
-          setPasswordForm({ currentPassword: '', newPassword: '' });
-        },
-        onError: () => showAccountFeedback('تعذر تغيير كلمة المرور؛ تحقق من كلمة المرور الحالية'),
       },
     );
   };
@@ -188,14 +168,8 @@ export default function Captain() {
       </form>
     </Panel>
     <Panel className="mt-6">
-      <SectionTitle eyebrow="إعداد اختياري" title="تغيير كلمة المرور" />
-      <p className="mb-4 text-sm text-muted-foreground">تغيير كلمة المرور اختياري؛ يمكنك إبقاء كلمة المرور الحالية إذا رغبت.</p>
-      <form onSubmit={submitPasswordChange} className="grid max-w-md gap-3">
-        <Field label="كلمة المرور الحالية" type="password" autoComplete="current-password" value={passwordForm.currentPassword} onChange={(event) => setPasswordForm({ ...passwordForm, currentPassword: event.target.value })} required />
-        <Field label="كلمة المرور الجديدة" type="password" autoComplete="new-password" value={passwordForm.newPassword} onChange={(event) => setPasswordForm({ ...passwordForm, newPassword: event.target.value })} required />
-        <Button type="submit" variant="soft" disabled={changePassword.isPending}>{changePassword.isPending ? 'جارٍ تغيير كلمة المرور...' : 'تغيير كلمة المرور'}</Button>
-        <Feedback text={accountFeedback} error={accountFeedback.startsWith('تعذر')} />
-      </form>
+      <SectionTitle eyebrow="كلمة المرور" title="كلمة المرور موحدة" />
+      <p className="text-sm text-muted-foreground">كلمة مرور كل الكباتن ثابتة: <b dir="ltr">123456</b>. تغييرها غير متاح.</p>
     </Panel>
     <Panel id="ledger" className="mt-6">
       <SectionTitle eyebrow="سجل الحركات" title="عمليات الجرد والمحفظة" action={<span className="text-xs font-bold text-muted-foreground">{data.ledger.length} حركة</span>} />

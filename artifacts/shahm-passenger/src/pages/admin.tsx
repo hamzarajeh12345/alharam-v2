@@ -1,4 +1,4 @@
-﻿import { useState } from "react";
+﻿﻿import { useState } from "react";
 import { Link, useSearch } from "wouter";
 import {
   ArrowDownLeft,
@@ -102,7 +102,6 @@ export default function Admin() {
     name: string;
     phone: string;
     accountType: "captain" | "accountant";
-    all?: boolean;
   } | null>(null);
   const [newPassword, setNewPassword] = useState("");
   const queryOpts = (queryKey: readonly unknown[]) => ({
@@ -202,40 +201,28 @@ export default function Admin() {
   };
   const invalidateAccounts = () => accounts.refetch();
   const openPasswordReset = (
-    account: { name: string; phone: string; all?: boolean },
+    account: { name: string; phone: string },
     accountType: "captain" | "accountant",
   ) => {
-    setPasswordTarget(accountType === "captain" && !account.phone ? { name: "جميع الكباتن", phone: "*", all: true, accountType } : { ...account, accountType });
+    setPasswordTarget({ ...account, accountType });
     setNewPassword("");
-  };
-  const unifyPasswords = () => {
-    const label = accountTab === "captain" ? "الكباتن" : "المحاسبين";
-    if (!window.confirm(`سيتم توحيد كلمة سر جميع ${label} إلى 123456، وتسجيل خروجهم من جميع الأجهزة. هل تريد المتابعة؟`)) return;
-    resetPassword.mutate(
-      { data: { phone: "*", accountType: accountTab, password: "123456" } },
-      {
-        onSuccess: () => done(`تم توحيد كلمة سر جميع ${label} إلى 123456`),
-        onError: () => done("تعذر توحيد كلمات السر"),
-      },
-    );
   };
   const submitPasswordReset = (event: React.FormEvent) => {
     event.preventDefault();
     if (!passwordTarget) return;
-    if (!passwordTarget.all && !newPassword.trim()) return;
-    const password = passwordTarget.all ? "123456" : newPassword;
-    if (passwordTarget.all && !window.confirm(`سيتم تغيير كلمة سر جميع ${passwordTarget.accountType === "captain" ? "الكباتن" : "المحاسبين"} إلى 123456. هل تريد المتابعة؟`)) return;
+    if (!newPassword.trim()) return;
+    const password = newPassword;
     resetPassword.mutate(
       {
         data: {
-          phone: passwordTarget.all ? "*" : passwordTarget.phone,
+          phone: passwordTarget.phone,
           accountType: passwordTarget.accountType,
           password,
         },
       },
       {
         onSuccess: () => {
-          done(`تم ${passwordTarget.all ? "توحيد كلمة سر جميع الحسابات" : `تحديث كلمة سر ${passwordTarget.name}`}؛ سيحتاج ${passwordTarget.all ? "الأعضاء" : "للتسجيل الدخول من جديد"}`);
+          done(`تم تحديث كلمة سر ${passwordTarget.name}؛ سيحتاج للتسجيل الدخول من جديد`);
           setPasswordTarget(null);
           setNewPassword("");
         },
@@ -417,18 +404,6 @@ export default function Admin() {
                   >
                     <RotateCcw size={14} />
                     {resetCaptainData.isPending ? "جارٍ تصفير الكباتن..." : "تصفير حسابات الكباتن"}
-                  </Button>
-                )}
-                {accountTab === "captain" && (
-                  <Button variant="soft" className="min-h-9 px-3 text-xs" onClick={unifyPasswords} disabled={resetPassword.isPending}>
-                    <KeyRound size={14} />
-                    توحيد كلمة سر جميع الكباتن على 123456
-                  </Button>
-                )}
-                {accountTab === "accountant" && (
-                  <Button variant="soft" className="min-h-9 px-3 text-xs" onClick={unifyPasswords} disabled={resetPassword.isPending}>
-                    <KeyRound size={14} />
-                    توحيد كلمة سر جميع المحاسبين على 123456
                   </Button>
                 )}
                 {accountTab === "accountant" && (
@@ -618,25 +593,21 @@ export default function Admin() {
         <DialogHeader>
           <DialogTitle>إعادة تعيين كلمة السر</DialogTitle>
           <DialogDescription>
-            {passwordTarget?.all
-              ? `سيتم توحيد كلمة سر جميع الكباتن على 123456 وتسجيل خروجهم من الأجهزة المسجلة.`
-              : `أدخل كلمة سر جديدة لـ${passwordTarget?.name}. سيتم تسجيل خروجه من الأجهزة المسجلة.`}
+            {`أدخل كلمة سر جديدة لـ${passwordTarget?.name}. سيتم تسجيل خروجه من الأجهزة المسجلة.`}
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={submitPasswordReset} className="grid gap-4">
-          {!passwordTarget?.all && (
-            <Field
-              label="كلمة السر الجديدة"
-              type="password"
-              autoComplete="new-password"
-              value={newPassword}
-              onChange={(event) => setNewPassword(event.target.value)}
-              required
-            />
-          )}
+          <Field
+            label="كلمة السر الجديدة"
+            type="password"
+            autoComplete="new-password"
+            value={newPassword}
+            onChange={(event) => setNewPassword(event.target.value)}
+            required
+          />
           <DialogFooter>
             <Button type="button" variant="soft" onClick={() => setPasswordTarget(null)} disabled={resetPassword.isPending}>إلغاء</Button>
-            <Button type="submit" disabled={resetPassword.isPending || (!passwordTarget?.all && !newPassword.trim())}>
+            <Button type="submit" disabled={resetPassword.isPending || !newPassword.trim()}>
               <KeyRound size={15} />
               {resetPassword.isPending ? "جارٍ التحديث..." : "حفظ كلمة السر"}
             </Button>

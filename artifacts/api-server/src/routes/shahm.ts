@@ -291,10 +291,6 @@ router.post("/captain/change-password", async (req, res): Promise<void> => {
       return false;
     }
     account.password = hashPassword(parsed.data.newPassword);
-    const currentToken = String(req.get("x-token") || "");
-    for (const [token, session] of Object.entries(state.sessions)) {
-      if (session.phone === account.phone && token !== currentToken) delete state.sessions[token];
-    }
     return true;
   });
   if (changed) res.json({ ok: true, message: "تم تغيير كلمة المرور" });
