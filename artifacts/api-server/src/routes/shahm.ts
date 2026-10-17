@@ -19,6 +19,7 @@ import {
   GetAdminSettingsResponse,
   GetCaptainMeResponse,
   GetSignupRequestsResponse,
+  ResetAllCaptainDataResponse,
   RemoveCaptainFromGroupBody,
   ResetAccountPasswordBody,
   RejectSignupRequestParams,
@@ -83,11 +84,16 @@ import { processGreenApiWebhook } from "../lib/inventory-bot";
 import { logger } from "../lib/logger";
 import { hashPassword, isPasswordHash, verifyPassword } from "../lib/password";
 import { portalMode } from "../lib/portal";
+import {
+  groupFloorSchedulerEnabled,
+  inventoryBotEnabled,
+} from "../lib/runtime-features";
 
 const router: IRouter = Router();
 const ADMIN_KEY = process.env.ADMIN_KEY;
 const SESSION_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
-const GROUP_IMPORT_INITIAL_PASSWORD = "123456";
+const DEFAULT_CAPTAIN_PASSWORD = "123456";
+const GROUP_IMPORT_INITIAL_PASSWORD = DEFAULT_CAPTAIN_PASSWORD;
 if (portalMode === "staff" && !ADMIN_KEY) {
   throw new Error("ADMIN_KEY must be set to protect administrative routes");
 }
@@ -346,6 +352,40 @@ router.post("/admin/inventory/reset", async (req, res): Promise<void> => {
   res.json({ ok: true, message: "تم تصفير وحدات الجرد" });
 });
 
+router.post("/admin/captains/reset", async (req, res): Promise<void> => {
+  if (!requireAdmin(req, res)) return;
+  const reset = await updateStateAtomically((state) => {
+    const captainPhones = new Set(state.captains.map((captain) => captain.phone));
+    const accountantPhones = new Set(state.accountants.map((accountant) => accountant.phone));
+    const originalLedgerCount = state.ledger.length;
+    state.ledger = state.ledger.filter((entry) =>
+      entry.accountType === "accountant" ||
+      (entry.accountType !== "captain" &&
+        (!captainPhones.has(entry.phone) || accountantPhones.has(entry.phone))),
+    );
+    for (const captain of state.captains) {
+      captain.balance = 0;
+      captain.stats = emptyStats();
+    }
+    const deletedInventoryCount =
+      state.inventoryRequests.length +
+      state.inventoryConfirmations.length +
+      state.inventoryReconciliationRuns.length;
+    state.inventoryRequests = [];
+    state.inventoryConfirmations = [];
+    state.inventoryReconciliationRuns = [];
+    return {
+      captainCount: state.captains.length,
+      deletedLedgerCount: originalLedgerCount - state.ledger.length,
+      deletedInventoryCount,
+    };
+  });
+  res.json(ResetAllCaptainDataResponse.parse({
+    ok: true,
+    message: `تم تصفير ${reset.captainCount} حساب كابتن، ومسح ${reset.deletedLedgerCount} حركة و${reset.deletedInventoryCount} سجل جرد. بقيت الحسابات وبيانات الدخول كما هي.`,
+  }));
+});
+
 router.post("/admin/accountants/ledger/reset", async (req, res): Promise<void> => {
   if (!requireAdmin(req, res)) return;
   const deletedEntries = await updateStateAtomically((state) => {
@@ -403,10 +443,29 @@ router.post("/admin/reset-password", async (req, res): Promise<void> => {
     return;
   }
   const state = await getState();
+  const type = parsed.data.accountType;
+  const accounts = type === "captain"
+    ? state.captains
+    : type === "accountant"
+      ? state.accountants
+      : null;
+  if (!accounts) {
+    error(res, 400, "نوع الحساب غير معروف");
+    return;
+  }
+  if (String(parsed.data.phone).trim() === "*") {
+    for (const account of accounts) {
+      account.password = hashPassword(parsed.data.password);
+    }
+    for (const [token, session] of Object.entries(state.sessions)) {
+      if (session.role === type) delete state.sessions[token];
+    }
+    await saveState(state);
+    res.json({ ok: true, message: `تم توحيد كلمة سر جميع الحسابات (${accounts.length})` });
+    return;
+  }
   const phone = normalizePhone(parsed.data.phone);
-  const account = parsed.data.accountType === "captain"
-    ? findCaptain(state, phone)
-    : findAccountant(state, phone);
+  const account = accounts.find((a) => a.phone === phone);
   if (!account) {
     error(res, 404, "الحساب غير موجود");
     return;
@@ -523,8 +582,21 @@ router.post("/admin/settings", async (req, res): Promise<void> => {
 router.get("/admin/bot/status", async (req, res): Promise<void> => {
   if (!requireAdmin(req, res)) return;
   const state = await getState();
+  const configured = isGreenApiConfigured() && Boolean(state.settings.groupId);
+  if (!inventoryBotEnabled) {
+    res.json(GetBotStatusResponse.parse({
+      enabled: false,
+      groupFloorSchedulerEnabled,
+      configured,
+      connected: false,
+      status: "disabled",
+    }));
+    return;
+  }
   if (!isGreenApiConfigured() || !state.settings.groupId) {
     res.json(GetBotStatusResponse.parse({
+      enabled: true,
+      groupFloorSchedulerEnabled,
       configured: false,
       connected: false,
       status: "unconfigured",
@@ -534,6 +606,8 @@ router.get("/admin/bot/status", async (req, res): Promise<void> => {
   try {
     const status = await getGreenApiInstanceStatus();
     res.json(GetBotStatusResponse.parse({
+      enabled: true,
+      groupFloorSchedulerEnabled,
       configured: true,
       connected: status === "authorized",
       status,
@@ -626,7 +700,11 @@ function newAccount(
     name: input.name,
     phone: input.phone,
     email: input.email,
-    password: isPasswordHash(input.password) ? input.password : hashPassword(input.password),
+    password: isCaptain
+      ? hashPassword(GROUP_IMPORT_INITIAL_PASSWORD)
+      : isPasswordHash(input.password)
+        ? input.password
+        : hashPassword(input.password),
     pin: createPin(),
     balance: 0,
     removedFromGroup: false,
@@ -672,6 +750,7 @@ router.post("/admin/captains", async (req, res): Promise<void> => {
     error(res, 409, "الحساب موجود مسبقًا");
     return;
   }
+  input.password = DEFAULT_CAPTAIN_PASSWORD;
   if (findAccountant(state, input.phone)) {
     for (const entry of state.ledger) {
       if (entry.phone === input.phone && !entry.accountType) entry.accountType = "accountant";
@@ -870,7 +949,7 @@ async function resolveSignupRequest(
     if (existingCaptain) {
       existingCaptain.name = request.name;
       existingCaptain.email = request.email;
-      existingCaptain.password = request.password;
+      existingCaptain.password = hashPassword(GROUP_IMPORT_INITIAL_PASSWORD);
       for (const [token, session] of Object.entries(state.sessions)) {
         if (session.role === "captain" && session.phone === existingCaptain.phone) {
           delete state.sessions[token];
@@ -891,7 +970,7 @@ async function resolveSignupRequest(
         name: request.name,
         phone: request.phone,
         email: request.email,
-        password: request.password,
+        password: GROUP_IMPORT_INITIAL_PASSWORD,
       },
       true,
     );
@@ -1268,12 +1347,16 @@ router.post("/accountant/entry", async (req, res): Promise<void> => {
 });
 
 router.post("/green-api/webhook", async (req, res): Promise<void> => {
-  if (!isGreenApiConfigured()) {
-    error(res, 503, "تكامل واتساب غير مهيأ على الخادم");
-    return;
-  }
   if (!isGreenApiWebhookAuthorized(req.get("authorization"))) {
     error(res, 401, "مصادقة إشعار واتساب غير صحيحة");
+    return;
+  }
+  if (!inventoryBotEnabled) {
+    res.sendStatus(200);
+    return;
+  }
+  if (!isGreenApiConfigured()) {
+    error(res, 503, "تكامل واتساب غير مهيأ على الخادم");
     return;
   }
   try {

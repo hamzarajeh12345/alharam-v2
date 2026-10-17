@@ -7,8 +7,14 @@
  */
 import type { ResetAccountPasswordInputAccountType } from './resetAccountPasswordInputAccountType';
 
+/**
+ * استخدم phone "*" لتوحيد كلمة السر لجميع الحسابات من نفس النوع
+ */
 export interface ResetAccountPasswordInput {
-  /** @minLength 1 */
+  /**
+     * رقم الحساب، أو * لتوحيد كلمة السر للجميع
+     * @minLength 1
+     */
   phone: string;
   accountType: ResetAccountPasswordInputAccountType;
   /** @minLength 1 */

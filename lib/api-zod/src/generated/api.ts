@@ -274,6 +274,15 @@ export const ResetInventoryStatsResponse = zod.object({
 
 
 /**
+ * @summary Reset captain balances, statistics, ledger history, and inventory history without deleting accounts
+ */
+export const ResetAllCaptainDataResponse = zod.object({
+  "ok": zod.boolean(),
+  "message": zod.string().optional()
+})
+
+
+/**
  * @summary Delete accountant ledger entries without changing wallet balances
  */
 export const ResetAccountantLedgerResponse = zod.object({
@@ -300,17 +309,17 @@ export const ResetAccountantAccountResponse = zod.object({
 
 
 /**
- * @summary Set a new password for an accountant or captain
+ * @summary Set a new password for an accountant or captain (use phone "*" to reset all accounts of that type)
  */
 
 
 
 
 export const ResetAccountPasswordBody = zod.object({
-  "phone": zod.string().min(1),
+  "phone": zod.string().min(1).describe('رقم الحساب، أو * لتوحيد كلمة السر للجميع'),
   "accountType": zod.enum(['captain', 'accountant']),
   "password": zod.string().min(1)
-})
+}).describe('استخدم phone "*" لتوحيد كلمة السر لجميع الحسابات من نفس النوع')
 
 export const ResetAccountPasswordResponse = zod.object({
   "ok": zod.boolean(),
@@ -562,6 +571,8 @@ export const WithdrawAccountResponse = zod.object({
  * @summary Check the GREEN-API instance status
  */
 export const GetBotStatusResponse = zod.object({
+  "enabled": zod.boolean(),
+  "groupFloorSchedulerEnabled": zod.boolean(),
   "configured": zod.boolean(),
   "connected": zod.boolean(),
   "status": zod.string()

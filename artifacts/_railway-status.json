@@ -1,0 +1,734 @@
+{
+  "buckets": {
+    "edges": []
+  },
+  "deletedAt": null,
+  "environments": {
+    "edges": [
+      {
+        "node": {
+          "canAccess": true,
+          "deletedAt": null,
+          "id": "fc5da95c-4314-40c0-abcb-981bfb528291",
+          "name": "production",
+          "serviceInstances": {
+            "edges": [
+              {
+                "node": {
+                  "activeDeployments": [
+                    {
+                      "createdAt": "2026-10-16T16:06:28.308Z",
+                      "deploymentStopped": false,
+                      "id": "07581b27-c413-46de-bf64-920ea8c64235",
+                      "instances": [
+                        {
+                          "id": "ce1275cf-be30-4559-ba14-494c117c81c2",
+                          "status": "RUNNING"
+                        }
+                      ],
+                      "meta": {
+                        "buildOnly": false,
+                        "cliAgentSessionId": "12476f35-8aab-45ea-86bd-b691621e69bc",
+                        "cliCaller": "agent_unknown:vscode",
+                        "cliMessage": "Set PORTAL_MODE=captain to allow webhook route",
+                        "fileServiceManifest": {},
+                        "ignoreWatchPatterns": true,
+                        "imageDigest": "sha256:adae3ffda9a01c9f1a87f5ec8392fe6285324d14e05f2bad237b9da89848c3e4",
+                        "logsV2": true,
+                        "nixpacksProviders": [],
+                        "propertyFileMapping": {
+                          "build.buildCommand": "$.build.buildCommand",
+                          "build.builder": "$.build.builder",
+                          "deploy.healthcheckPath": "$.deploy.healthcheckPath",
+                          "deploy.healthcheckTimeout": "$.deploy.healthcheckTimeout",
+                          "deploy.restartPolicyMaxRetries": "$.deploy.restartPolicyMaxRetries",
+                          "deploy.restartPolicyType": "$.deploy.restartPolicyType",
+                          "deploy.startCommand": "$.deploy.startCommand"
+                        },
+                        "reason": "redeploy",
+                        "rootDirectory": null,
+                        "runtime": "V2",
+                        "serviceManifest": {
+                          "build": {
+                            "buildCommand": null,
+                            "buildEnvironment": "V3",
+                            "builder": "RAILPACK",
+                            "dockerfilePath": null,
+                            "nixpacksConfigPath": null,
+                            "nixpacksPlan": null,
+                            "watchPatterns": []
+                          },
+                          "deploy": {
+                            "cronSchedule": null,
+                            "drainingSeconds": null,
+                            "healthcheckPath": null,
+                            "healthcheckTimeout": null,
+                            "ipv6EgressEnabled": false,
+                            "limitOverride": null,
+                            "multiRegionConfig": {
+                              "sfo": {
+                                "numReplicas": 1
+                              }
+                            },
+                            "numReplicas": 1,
+                            "overlapSeconds": null,
+                            "preDeployCommand": null,
+                            "preDeployTimeoutSeconds": null,
+                            "region": null,
+                            "registryCredentials": null,
+                            "requiredMountPath": null,
+                            "restartPolicyMaxRetries": 10,
+                            "restartPolicyType": "ON_FAILURE",
+                            "runtime": "V2",
+                            "sleepApplication": false,
+                            "startCommand": null,
+                            "useLegacyStacker": false
+                          }
+                        },
+                        "skipBuildCache": true,
+                        "volumeMounts": []
+                      },
+                      "status": "SUCCESS"
+                    }
+                  ],
+                  "cronSchedule": null,
+                  "domains": {
+                    "customDomains": [],
+                    "serviceDomains": [
+                      {
+                        "domain": "wonderful-trust-production-73df.up.railway.app",
+                        "id": "ad90a5f9-0ad2-4ef1-9079-d1063d289e37",
+                        "targetPort": null
+                      }
+                    ]
+                  },
+                  "environmentId": "fc5da95c-4314-40c0-abcb-981bfb528291",
+                  "id": "4a181159-b0f8-4617-95d2-104141e6f120",
+                  "latestDeployment": {
+                    "canRedeploy": true,
+                    "createdAt": "2026-10-16T19:08:41.355Z",
+                    "deploymentStopped": true,
+                    "id": "8d204e52-dac2-41fa-aa77-904aeddca8df",
+                    "instances": [],
+                    "meta": {
+                      "buildOnly": false,
+                      "cliAgentSessionId": "8bd4d8a2-f55c-48db-a191-cde60763a82d",
+                      "cliCaller": "agent_unknown:vscode",
+                      "fileServiceManifest": {},
+                      "ignoreWatchPatterns": true,
+                      "logsV2": true,
+                      "nixpacksProviders": [],
+                      "propertyFileMapping": {
+                        "build.buildCommand": "$.build.buildCommand",
+                        "build.builder": "$.build.builder",
+                        "deploy.healthcheckPath": "$.deploy.healthcheckPath",
+                        "deploy.healthcheckTimeout": "$.deploy.healthcheckTimeout",
+                        "deploy.restartPolicyMaxRetries": "$.deploy.restartPolicyMaxRetries",
+                        "deploy.restartPolicyType": "$.deploy.restartPolicyType",
+                        "deploy.startCommand": "$.deploy.startCommand"
+                      },
+                      "reason": "redeploy",
+                      "rootDirectory": null,
+                      "runtime": "V2",
+                      "serviceManifest": {
+                        "build": {
+                          "buildCommand": null,
+                          "buildEnvironment": "V3",
+                          "builder": "RAILPACK",
+                          "dockerfilePath": null,
+                          "nixpacksConfigPath": null,
+                          "nixpacksPlan": null,
+                          "watchPatterns": []
+                        },
+                        "deploy": {
+                          "cronSchedule": null,
+                          "drainingSeconds": null,
+                          "healthcheckPath": null,
+                          "healthcheckTimeout": null,
+                          "ipv6EgressEnabled": false,
+                          "limitOverride": null,
+                          "multiRegionConfig": {
+                            "sfo": {
+                              "numReplicas": 1
+                            }
+                          },
+                          "numReplicas": 1,
+                          "overlapSeconds": null,
+                          "preDeployCommand": null,
+                          "preDeployTimeoutSeconds": null,
+                          "region": null,
+                          "registryCredentials": null,
+                          "requiredMountPath": null,
+                          "restartPolicyMaxRetries": 10,
+                          "restartPolicyType": "ON_FAILURE",
+                          "runtime": "V2",
+                          "sleepApplication": false,
+                          "startCommand": null,
+                          "useLegacyStacker": false
+                        }
+                      },
+                      "skipBuildCache": true,
+                      "volumeMounts": []
+                    },
+                    "status": "FAILED"
+                  },
+                  "nextCronRunAt": null,
+                  "numReplicas": null,
+                  "serviceId": "bf1949ec-ae50-45a4-8645-ea396c1e81ee",
+                  "serviceName": "wonderful-trust",
+                  "source": {
+                    "image": null,
+                    "repo": null
+                  },
+                  "startCommand": null
+                }
+              },
+              {
+                "node": {
+                  "activeDeployments": [
+                    {
+                      "createdAt": "2026-10-16T16:06:28.181Z",
+                      "deploymentStopped": false,
+                      "id": "698b8903-0a7e-4540-93d7-57d0903bb2f3",
+                      "instances": [
+                        {
+                          "id": "ebffaa92-44ad-494e-9e16-7df6b39d18e3",
+                          "status": "RUNNING"
+                        }
+                      ],
+                      "meta": {
+                        "ignoreWatchPatterns": true,
+                        "image": "ghcr.io/railwayapp-templates/postgres-ssl:18",
+                        "imageDigest": "sha256:fcc6686a3f4f1962fe4ed77a15884553b7bd611ae1cea3204687968c5c09d517",
+                        "logsV2": true,
+                        "patchId": "f49ced49-f69c-4580-900e-af3664c1d3ba",
+                        "reason": "redeploy",
+                        "runtime": "V2",
+                        "serviceManifest": {
+                          "build": {
+                            "buildCommand": null,
+                            "buildEnvironment": "V3",
+                            "builder": "RAILPACK",
+                            "dockerfilePath": null,
+                            "nixpacksConfigPath": null,
+                            "nixpacksPlan": null,
+                            "watchPatterns": []
+                          },
+                          "deploy": {
+                            "cronSchedule": null,
+                            "drainingSeconds": null,
+                            "healthcheckPath": null,
+                            "healthcheckTimeout": null,
+                            "ipv6EgressEnabled": false,
+                            "limitOverride": null,
+                            "multiRegionConfig": {
+                              "sfo": {
+                                "numReplicas": 1
+                              }
+                            },
+                            "numReplicas": 1,
+                            "overlapSeconds": null,
+                            "preDeployCommand": null,
+                            "preDeployTimeoutSeconds": null,
+                            "region": null,
+                            "registryCredentials": null,
+                            "requiredMountPath": "/var/lib/postgresql/data",
+                            "restartPolicyMaxRetries": 10,
+                            "restartPolicyType": "ON_FAILURE",
+                            "runtime": "V2",
+                            "sleepApplication": false,
+                            "startCommand": null,
+                            "useLegacyStacker": false
+                          }
+                        },
+                        "volumeMounts": [
+                          "/var/lib/postgresql/data"
+                        ]
+                      },
+                      "status": "SUCCESS"
+                    }
+                  ],
+                  "cronSchedule": null,
+                  "domains": {
+                    "customDomains": [],
+                    "serviceDomains": []
+                  },
+                  "environmentId": "fc5da95c-4314-40c0-abcb-981bfb528291",
+                  "id": "61350755-a75c-40cf-9a5d-b08dd1c997ae",
+                  "latestDeployment": {
+                    "canRedeploy": true,
+                    "createdAt": "2026-10-16T16:06:28.181Z",
+                    "deploymentStopped": false,
+                    "id": "698b8903-0a7e-4540-93d7-57d0903bb2f3",
+                    "instances": [
+                      {
+                        "id": "ebffaa92-44ad-494e-9e16-7df6b39d18e3",
+                        "status": "RUNNING"
+                      }
+                    ],
+                    "meta": {
+                      "ignoreWatchPatterns": true,
+                      "image": "ghcr.io/railwayapp-templates/postgres-ssl:18",
+                      "imageDigest": "sha256:fcc6686a3f4f1962fe4ed77a15884553b7bd611ae1cea3204687968c5c09d517",
+                      "logsV2": true,
+                      "patchId": "f49ced49-f69c-4580-900e-af3664c1d3ba",
+                      "reason": "redeploy",
+                      "runtime": "V2",
+                      "serviceManifest": {
+                        "build": {
+                          "buildCommand": null,
+                          "buildEnvironment": "V3",
+                          "builder": "RAILPACK",
+                          "dockerfilePath": null,
+                          "nixpacksConfigPath": null,
+                          "nixpacksPlan": null,
+                          "watchPatterns": []
+                        },
+                        "deploy": {
+                          "cronSchedule": null,
+                          "drainingSeconds": null,
+                          "healthcheckPath": null,
+                          "healthcheckTimeout": null,
+                          "ipv6EgressEnabled": false,
+                          "limitOverride": null,
+                          "multiRegionConfig": {
+                            "sfo": {
+                              "numReplicas": 1
+                            }
+                          },
+                          "numReplicas": 1,
+                          "overlapSeconds": null,
+                          "preDeployCommand": null,
+                          "preDeployTimeoutSeconds": null,
+                          "region": null,
+                          "registryCredentials": null,
+                          "requiredMountPath": "/var/lib/postgresql/data",
+                          "restartPolicyMaxRetries": 10,
+                          "restartPolicyType": "ON_FAILURE",
+                          "runtime": "V2",
+                          "sleepApplication": false,
+                          "startCommand": null,
+                          "useLegacyStacker": false
+                        }
+                      },
+                      "volumeMounts": [
+                        "/var/lib/postgresql/data"
+                      ]
+                    },
+                    "status": "SUCCESS"
+                  },
+                  "nextCronRunAt": null,
+                  "numReplicas": 1,
+                  "serviceId": "b8908127-5ebf-4639-b95f-fd5e94f78eee",
+                  "serviceName": "Postgres",
+                  "source": {
+                    "image": "ghcr.io/railwayapp-templates/postgres-ssl:18",
+                    "repo": null
+                  },
+                  "startCommand": null
+                }
+              },
+              {
+                "node": {
+                  "activeDeployments": [
+                    {
+                      "createdAt": "2026-10-16T16:06:28.543Z",
+                      "deploymentStopped": false,
+                      "id": "eb332a0d-c78d-464d-9671-1b43879fc898",
+                      "instances": [
+                        {
+                          "id": "2cabf118-30f4-4f8d-b53e-15b6b31bb16d",
+                          "status": "RUNNING"
+                        }
+                      ],
+                      "meta": {
+                        "buildOnly": false,
+                        "cliAgentSessionId": "970358a1-660d-46fb-8f3f-790323b00d8d",
+                        "cliCaller": "copilot_cli",
+                        "cliMessage": "Deploy captain reset and weekly group floor scheduler",
+                        "fileServiceManifest": {},
+                        "ignoreWatchPatterns": true,
+                        "imageDigest": "sha256:4b72ff8057c8979282cde386f22946f1d18cefc054eb98662ca9a6282683470b",
+                        "logsV2": true,
+                        "nixpacksProviders": [],
+                        "propertyFileMapping": {
+                          "build.buildCommand": "$.build.buildCommand",
+                          "build.builder": "$.build.builder",
+                          "deploy.healthcheckPath": "$.deploy.healthcheckPath",
+                          "deploy.healthcheckTimeout": "$.deploy.healthcheckTimeout",
+                          "deploy.restartPolicyMaxRetries": "$.deploy.restartPolicyMaxRetries",
+                          "deploy.restartPolicyType": "$.deploy.restartPolicyType",
+                          "deploy.startCommand": "$.deploy.startCommand"
+                        },
+                        "reason": "redeploy",
+                        "rootDirectory": null,
+                        "runtime": "V2",
+                        "serviceManifest": {
+                          "build": {
+                            "buildCommand": null,
+                            "buildEnvironment": "V3",
+                            "builder": "RAILPACK",
+                            "dockerfilePath": null,
+                            "nixpacksConfigPath": null,
+                            "nixpacksPlan": null,
+                            "watchPatterns": []
+                          },
+                          "deploy": {
+                            "cronSchedule": null,
+                            "drainingSeconds": null,
+                            "healthcheckPath": null,
+                            "healthcheckTimeout": null,
+                            "ipv6EgressEnabled": false,
+                            "limitOverride": null,
+                            "multiRegionConfig": {
+                              "sfo": {
+                                "numReplicas": 1
+                              }
+                            },
+                            "numReplicas": 1,
+                            "overlapSeconds": null,
+                            "preDeployCommand": null,
+                            "preDeployTimeoutSeconds": null,
+                            "region": null,
+                            "registryCredentials": null,
+                            "requiredMountPath": null,
+                            "restartPolicyMaxRetries": 10,
+                            "restartPolicyType": "ON_FAILURE",
+                            "runtime": "V2",
+                            "sleepApplication": false,
+                            "startCommand": null,
+                            "useLegacyStacker": false
+                          }
+                        },
+                        "volumeMounts": []
+                      },
+                      "status": "SUCCESS"
+                    }
+                  ],
+                  "cronSchedule": null,
+                  "domains": {
+                    "customDomains": [],
+                    "serviceDomains": [
+                      {
+                        "domain": "shahm-web-production.up.railway.app",
+                        "id": "83ef459f-6f6d-41cd-a84a-2db176fd7502",
+                        "targetPort": null
+                      }
+                    ]
+                  },
+                  "environmentId": "fc5da95c-4314-40c0-abcb-981bfb528291",
+                  "id": "73632720-a7a0-4acc-8098-87503404f340",
+                  "latestDeployment": {
+                    "canRedeploy": true,
+                    "createdAt": "2026-10-16T19:08:53.563Z",
+                    "deploymentStopped": true,
+                    "id": "c8f23f8a-9132-451a-8416-f89a213eadff",
+                    "instances": [],
+                    "meta": {
+                      "buildOnly": false,
+                      "cliAgentSessionId": "4223a772-8f02-4c59-a424-c3c9284fd7ca",
+                      "cliCaller": "agent_unknown:vscode",
+                      "fileServiceManifest": {},
+                      "ignoreWatchPatterns": true,
+                      "logsV2": true,
+                      "nixpacksProviders": [],
+                      "propertyFileMapping": {
+                        "build.buildCommand": "$.build.buildCommand",
+                        "build.builder": "$.build.builder",
+                        "deploy.healthcheckPath": "$.deploy.healthcheckPath",
+                        "deploy.healthcheckTimeout": "$.deploy.healthcheckTimeout",
+                        "deploy.restartPolicyMaxRetries": "$.deploy.restartPolicyMaxRetries",
+                        "deploy.restartPolicyType": "$.deploy.restartPolicyType",
+                        "deploy.startCommand": "$.deploy.startCommand"
+                      },
+                      "reason": "redeploy",
+                      "rootDirectory": null,
+                      "runtime": "V2",
+                      "serviceManifest": {
+                        "build": {
+                          "buildCommand": null,
+                          "buildEnvironment": "V3",
+                          "builder": "RAILPACK",
+                          "dockerfilePath": null,
+                          "nixpacksConfigPath": null,
+                          "nixpacksPlan": null,
+                          "watchPatterns": []
+                        },
+                        "deploy": {
+                          "cronSchedule": null,
+                          "drainingSeconds": null,
+                          "healthcheckPath": null,
+                          "healthcheckTimeout": null,
+                          "ipv6EgressEnabled": false,
+                          "limitOverride": null,
+                          "multiRegionConfig": {
+                            "sfo": {
+                              "numReplicas": 1
+                            }
+                          },
+                          "numReplicas": 1,
+                          "overlapSeconds": null,
+                          "preDeployCommand": null,
+                          "preDeployTimeoutSeconds": null,
+                          "region": null,
+                          "registryCredentials": null,
+                          "requiredMountPath": null,
+                          "restartPolicyMaxRetries": 10,
+                          "restartPolicyType": "ON_FAILURE",
+                          "runtime": "V2",
+                          "sleepApplication": false,
+                          "startCommand": null,
+                          "useLegacyStacker": false
+                        }
+                      },
+                      "skipBuildCache": true,
+                      "volumeMounts": []
+                    },
+                    "status": "FAILED"
+                  },
+                  "nextCronRunAt": null,
+                  "numReplicas": null,
+                  "serviceId": "37dfe15e-c598-4933-83f8-6cfb7fe87e2a",
+                  "serviceName": "shahm-web",
+                  "source": {
+                    "image": null,
+                    "repo": null
+                  },
+                  "startCommand": null
+                }
+              },
+              {
+                "node": {
+                  "activeDeployments": [
+                    {
+                      "createdAt": "2026-10-16T18:03:05.940Z",
+                      "deploymentStopped": false,
+                      "id": "2345b091-e2ec-474f-8682-9b96672509f4",
+                      "instances": [
+                        {
+                          "id": "90144f71-27cb-4458-ad41-50069dde88dc",
+                          "status": "RUNNING"
+                        }
+                      ],
+                      "meta": {
+                        "buildOnly": false,
+                        "cliAgentSessionId": "756a4443-399b-41b9-b573-b54e56135c69",
+                        "cliCaller": "agent_unknown:vscode",
+                        "fileServiceManifest": {},
+                        "imageDigest": "sha256:6b29293e1109faec431d3e88a83b27da87477c50162c8c509730b8fa7ded66a3",
+                        "logsV2": true,
+                        "nixpacksProviders": [],
+                        "propertyFileMapping": {
+                          "build.buildCommand": "$.build.buildCommand",
+                          "build.builder": "$.build.builder",
+                          "deploy.healthcheckPath": "$.deploy.healthcheckPath",
+                          "deploy.healthcheckTimeout": "$.deploy.healthcheckTimeout",
+                          "deploy.restartPolicyMaxRetries": "$.deploy.restartPolicyMaxRetries",
+                          "deploy.restartPolicyType": "$.deploy.restartPolicyType",
+                          "deploy.startCommand": "$.deploy.startCommand"
+                        },
+                        "reason": "deploy",
+                        "rootDirectory": null,
+                        "runtime": "V2",
+                        "serviceManifest": {
+                          "build": {
+                            "buildCommand": null,
+                            "buildEnvironment": "V3",
+                            "builder": "RAILPACK",
+                            "dockerfilePath": null,
+                            "nixpacksConfigPath": null,
+                            "nixpacksPlan": null,
+                            "watchPatterns": []
+                          },
+                          "deploy": {
+                            "cronSchedule": null,
+                            "drainingSeconds": null,
+                            "healthcheckPath": null,
+                            "healthcheckTimeout": null,
+                            "ipv6EgressEnabled": false,
+                            "limitOverride": null,
+                            "multiRegionConfig": {
+                              "sfo": {
+                                "numReplicas": 1
+                              }
+                            },
+                            "numReplicas": 1,
+                            "overlapSeconds": null,
+                            "preDeployCommand": null,
+                            "preDeployTimeoutSeconds": null,
+                            "region": null,
+                            "registryCredentials": null,
+                            "requiredMountPath": null,
+                            "restartPolicyMaxRetries": 10,
+                            "restartPolicyType": "ON_FAILURE",
+                            "runtime": "V2",
+                            "sleepApplication": false,
+                            "startCommand": "pnpm --filter @workspace/api-server run start",
+                            "useLegacyStacker": false
+                          }
+                        },
+                        "volumeMounts": []
+                      },
+                      "status": "SUCCESS"
+                    }
+                  ],
+                  "cronSchedule": null,
+                  "domains": {
+                    "customDomains": [],
+                    "serviceDomains": [
+                      {
+                        "domain": "captain-dashboard-production.up.railway.app",
+                        "id": "563372ce-ae46-4255-8ea3-5e288c9f7223",
+                        "targetPort": null
+                      }
+                    ]
+                  },
+                  "environmentId": "fc5da95c-4314-40c0-abcb-981bfb528291",
+                  "id": "74deec41-7314-453f-845c-c735bfb3dac1",
+                  "latestDeployment": {
+                    "canRedeploy": true,
+                    "createdAt": "2026-10-16T18:03:05.940Z",
+                    "deploymentStopped": false,
+                    "id": "2345b091-e2ec-474f-8682-9b96672509f4",
+                    "instances": [
+                      {
+                        "id": "90144f71-27cb-4458-ad41-50069dde88dc",
+                        "status": "RUNNING"
+                      }
+                    ],
+                    "meta": {
+                      "buildOnly": false,
+                      "cliAgentSessionId": "756a4443-399b-41b9-b573-b54e56135c69",
+                      "cliCaller": "agent_unknown:vscode",
+                      "fileServiceManifest": {},
+                      "imageDigest": "sha256:6b29293e1109faec431d3e88a83b27da87477c50162c8c509730b8fa7ded66a3",
+                      "logsV2": true,
+                      "nixpacksProviders": [],
+                      "propertyFileMapping": {
+                        "build.buildCommand": "$.build.buildCommand",
+                        "build.builder": "$.build.builder",
+                        "deploy.healthcheckPath": "$.deploy.healthcheckPath",
+                        "deploy.healthcheckTimeout": "$.deploy.healthcheckTimeout",
+                        "deploy.restartPolicyMaxRetries": "$.deploy.restartPolicyMaxRetries",
+                        "deploy.restartPolicyType": "$.deploy.restartPolicyType",
+                        "deploy.startCommand": "$.deploy.startCommand"
+                      },
+                      "reason": "deploy",
+                      "rootDirectory": null,
+                      "runtime": "V2",
+                      "serviceManifest": {
+                        "build": {
+                          "buildCommand": null,
+                          "buildEnvironment": "V3",
+                          "builder": "RAILPACK",
+                          "dockerfilePath": null,
+                          "nixpacksConfigPath": null,
+                          "nixpacksPlan": null,
+                          "watchPatterns": []
+                        },
+                        "deploy": {
+                          "cronSchedule": null,
+                          "drainingSeconds": null,
+                          "healthcheckPath": null,
+                          "healthcheckTimeout": null,
+                          "ipv6EgressEnabled": false,
+                          "limitOverride": null,
+                          "multiRegionConfig": {
+                            "sfo": {
+                              "numReplicas": 1
+                            }
+                          },
+                          "numReplicas": 1,
+                          "overlapSeconds": null,
+                          "preDeployCommand": null,
+                          "preDeployTimeoutSeconds": null,
+                          "region": null,
+                          "registryCredentials": null,
+                          "requiredMountPath": null,
+                          "restartPolicyMaxRetries": 10,
+                          "restartPolicyType": "ON_FAILURE",
+                          "runtime": "V2",
+                          "sleepApplication": false,
+                          "startCommand": "pnpm --filter @workspace/api-server run start",
+                          "useLegacyStacker": false
+                        }
+                      },
+                      "volumeMounts": []
+                    },
+                    "status": "SUCCESS"
+                  },
+                  "nextCronRunAt": null,
+                  "numReplicas": null,
+                  "serviceId": "ab0a026c-747e-4ea4-b09e-29126086f99b",
+                  "serviceName": "captain-dashboard",
+                  "source": {
+                    "image": null,
+                    "repo": null
+                  },
+                  "startCommand": "pnpm --filter @workspace/api-server run start"
+                }
+              }
+            ]
+          },
+          "unmergedChangesCount": null,
+          "volumeInstances": {
+            "edges": [
+              {
+                "node": {
+                  "currentSizeMB": 106.995712,
+                  "deletedAt": null,
+                  "environmentId": "fc5da95c-4314-40c0-abcb-981bfb528291",
+                  "id": "955950be-8e8d-47ee-bf3f-d1205b9cd90f",
+                  "isPendingDeletion": false,
+                  "mountPath": "/var/lib/postgresql/data",
+                  "serviceId": "b8908127-5ebf-4639-b95f-fd5e94f78eee",
+                  "sizeMB": 500,
+                  "state": "READY",
+                  "volume": {
+                    "id": "07280e19-982a-42a5-bad8-e37f4ab07108",
+                    "name": "postgres-volume"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  "id": "376739c1-cd46-4694-906a-7a5a39d89876",
+  "name": "shahm-passenger",
+  "services": {
+    "edges": [
+      {
+        "node": {
+          "id": "37dfe15e-c598-4933-83f8-6cfb7fe87e2a",
+          "name": "shahm-web"
+        }
+      },
+      {
+        "node": {
+          "id": "ab0a026c-747e-4ea4-b09e-29126086f99b",
+          "name": "captain-dashboard"
+        }
+      },
+      {
+        "node": {
+          "id": "b8908127-5ebf-4639-b95f-fd5e94f78eee",
+          "name": "Postgres"
+        }
+      },
+      {
+        "node": {
+          "id": "bf1949ec-ae50-45a4-8645-ea396c1e81ee",
+          "name": "wonderful-trust"
+        }
+      }
+    ]
+  },
+  "workspace": {
+    "name": "hrajeh296-collab's Projects"
+  },
+  "workspaceId": "6ec79510-ac39-4e3a-924c-5492b8caaafb"
+}
+

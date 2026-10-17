@@ -7,6 +7,8 @@
  */
 
 export interface BotStatus {
+  enabled: boolean;
+  groupFloorSchedulerEnabled: boolean;
   configured: boolean;
   connected: boolean;
   status: string;

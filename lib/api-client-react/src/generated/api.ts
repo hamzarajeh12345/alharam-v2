@@ -998,6 +998,80 @@ export const useResetInventoryStats = <TError = ErrorType<UnauthorizedResponse>,
       return useMutation(getResetInventoryStatsMutationOptions(options));
     }
 
+export const getResetAllCaptainDataUrl = () => {
+
+
+
+
+  return `/api/admin/captains/reset`
+}
+
+/**
+ * @summary Reset captain balances, statistics, ledger history, and inventory history without deleting accounts
+ */
+export const resetAllCaptainData = async ( options?: Parameters<typeof customFetch>[1]): Promise<MessageResponse> => {
+
+  return customFetch<MessageResponse>(getResetAllCaptainDataUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getResetAllCaptainDataMutationKey = () => ['resetAllCaptainData'] as const;
+
+export const getResetAllCaptainDataMutationOptions = <TError = ErrorType<UnauthorizedResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof resetAllCaptainData>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof resetAllCaptainData>>, TError,void, TContext> => {
+
+const mutationKey = getResetAllCaptainDataMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof resetAllCaptainData>>, void> = () => {
+
+
+          return  resetAllCaptainData(requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ResetAllCaptainDataMutationResult = NonNullable<Awaited<ReturnType<typeof resetAllCaptainData>>>
+
+    export type ResetAllCaptainDataMutationError = ErrorType<UnauthorizedResponse>
+
+
+    /**
+ * @summary Reset captain balances, statistics, ledger history, and inventory history without deleting accounts
+ */
+export const useResetAllCaptainData = <TError = ErrorType<UnauthorizedResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof resetAllCaptainData>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof resetAllCaptainData>>,
+        TError,
+        void,
+        TContext
+      > => {
+      return useMutation(getResetAllCaptainDataMutationOptions(options));
+    }
+
 export const getResetAccountantLedgerUrl = () => {
 
 
@@ -1169,7 +1243,7 @@ export const getResetAccountPasswordUrl = () => {
 }
 
 /**
- * @summary Set a new password for an accountant or captain
+ * @summary Set a new password for an accountant or captain (use phone "*" to reset all accounts of that type)
  */
 export const resetAccountPassword = async (resetAccountPasswordInput: ResetAccountPasswordInput, options?: Parameters<typeof customFetch>[1]): Promise<MessageResponse> => {
 
@@ -1235,7 +1309,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type ResetAccountPasswordMutationVariables = {data: BodyType<ResetAccountPasswordInput>}
 
     /**
- * @summary Set a new password for an accountant or captain
+ * @summary Set a new password for an accountant or captain (use phone "*" to reset all accounts of that type)
  */
 export const useResetAccountPassword = <TError = ErrorType<UnauthorizedResponse | NotFoundResponse>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof resetAccountPassword>>, TError,ResetAccountPasswordMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}

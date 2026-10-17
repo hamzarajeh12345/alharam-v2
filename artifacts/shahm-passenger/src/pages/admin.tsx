@@ -46,6 +46,7 @@ import {
   useResetAccountPassword,
   useResetAccountantAccount,
   useResetAccountantLedger,
+  useResetAllCaptainData,
   useResetInventoryStats,
   useTopUpAccount,
   useUpdateAdminSettings,
@@ -101,6 +102,7 @@ export default function Admin() {
     name: string;
     phone: string;
     accountType: "captain" | "accountant";
+    all?: boolean;
   } | null>(null);
   const [newPassword, setNewPassword] = useState("");
   const queryOpts = (queryKey: readonly unknown[]) => ({
@@ -165,6 +167,7 @@ export default function Admin() {
   const addCaptain = useAddCaptainToGroup();
   const updateSettings = useUpdateAdminSettings();
   const resetInventory = useResetInventoryStats();
+  const resetCaptainData = useResetAllCaptainData();
   const resetAccountantLedger = useResetAccountantLedger();
   const resetAccountantAccount = useResetAccountantAccount();
   const resetPassword = useResetAccountPassword();
@@ -199,26 +202,40 @@ export default function Admin() {
   };
   const invalidateAccounts = () => accounts.refetch();
   const openPasswordReset = (
-    account: { name: string; phone: string },
+    account: { name: string; phone: string; all?: boolean },
     accountType: "captain" | "accountant",
   ) => {
-    setPasswordTarget({ ...account, accountType });
+    setPasswordTarget(accountType === "captain" && !account.phone ? { name: "جميع الكباتن", phone: "*", all: true, accountType } : { ...account, accountType });
     setNewPassword("");
+  };
+  const unifyPasswords = () => {
+    const label = accountTab === "captain" ? "الكباتن" : "المحاسبين";
+    if (!window.confirm(`سيتم توحيد كلمة سر جميع ${label} إلى 123456، وتسجيل خروجهم من جميع الأجهزة. هل تريد المتابعة؟`)) return;
+    resetPassword.mutate(
+      { data: { phone: "*", accountType: accountTab, password: "123456" } },
+      {
+        onSuccess: () => done(`تم توحيد كلمة سر جميع ${label} إلى 123456`),
+        onError: () => done("تعذر توحيد كلمات السر"),
+      },
+    );
   };
   const submitPasswordReset = (event: React.FormEvent) => {
     event.preventDefault();
-    if (!passwordTarget || !newPassword.trim()) return;
+    if (!passwordTarget) return;
+    if (!passwordTarget.all && !newPassword.trim()) return;
+    const password = passwordTarget.all ? "123456" : newPassword;
+    if (passwordTarget.all && !window.confirm(`سيتم تغيير كلمة سر جميع ${passwordTarget.accountType === "captain" ? "الكباتن" : "المحاسبين"} إلى 123456. هل تريد المتابعة؟`)) return;
     resetPassword.mutate(
       {
         data: {
-          phone: passwordTarget.phone,
+          phone: passwordTarget.all ? "*" : passwordTarget.phone,
           accountType: passwordTarget.accountType,
-          password: newPassword,
+          password,
         },
       },
       {
         onSuccess: () => {
-          done(`تم تحديث كلمة سر ${passwordTarget.name}؛ سيحتاج لتسجيل الدخول من جديد`);
+          done(`تم ${passwordTarget.all ? "توحيد كلمة سر جميع الحسابات" : `تحديث كلمة سر ${passwordTarget.name}`}؛ سيحتاج ${passwordTarget.all ? "الأعضاء" : "للتسجيل الدخول من جديد"}`);
           setPasswordTarget(null);
           setNewPassword("");
         },
@@ -235,6 +252,18 @@ export default function Admin() {
         ledger.refetch();
       },
       onError: () => done("تعذر تصفير وحدات الجرد"),
+    });
+  };
+  const resetAllCaptainData = () => {
+    if (!window.confirm("سيتم تصفير أرصدة وإحصاءات جميع الكباتن، ومسح سجل حركاتهم وسجلات الجرد. ستبقى حساباتهم وكلمات المرور وطلبات الشحن المعلقة كما هي، ولن تتغير أرصدة المحاسبين. لا يمكن التراجع عن ذلك. هل تريد المتابعة؟")) return;
+    resetCaptainData.mutate(undefined, {
+      onSuccess: (result) => {
+        done(result.message || "تم تصفير بيانات الكباتن");
+        void accounts.refetch();
+        void ledger.refetch();
+        void inventory.refetch();
+      },
+      onError: () => done("تعذر تصفير بيانات الكباتن"),
     });
   };
   const clearAccountantLedger = () => {
@@ -379,6 +408,29 @@ export default function Admin() {
                   <RotateCcw size={14} />
                   {resetInventory.isPending ? "جارٍ التصفير..." : "تصفير وحدات الجرد"}
                 </Button>
+                {accountTab === "captain" && (
+                  <Button
+                    variant="danger"
+                    className="min-h-9 px-3 text-xs"
+                    onClick={resetAllCaptainData}
+                    disabled={resetCaptainData.isPending}
+                  >
+                    <RotateCcw size={14} />
+                    {resetCaptainData.isPending ? "جارٍ تصفير الكباتن..." : "تصفير حسابات الكباتن"}
+                  </Button>
+                )}
+                {accountTab === "captain" && (
+                  <Button variant="soft" className="min-h-9 px-3 text-xs" onClick={unifyPasswords} disabled={resetPassword.isPending}>
+                    <KeyRound size={14} />
+                    توحيد كلمة سر جميع الكباتن على 123456
+                  </Button>
+                )}
+                {accountTab === "accountant" && (
+                  <Button variant="soft" className="min-h-9 px-3 text-xs" onClick={unifyPasswords} disabled={resetPassword.isPending}>
+                    <KeyRound size={14} />
+                    توحيد كلمة سر جميع المحاسبين على 123456
+                  </Button>
+                )}
                 {accountTab === "accountant" && (
                   <Button
                     variant="danger"
@@ -537,15 +589,15 @@ export default function Admin() {
         <div className="grid content-start gap-6">
           <Panel>
             <SectionTitle eyebrow="محفظة الجروب" title="أرضية الجروب" />
-            <p className="text-sm text-muted-foreground">يُخصم مبلغ الأرضية مرة أسبوعياً يوم الخميس الساعة 11:59 مساءً بتوقيت عمّان تلقائيًا من محفظة الجروب. لا حاجة لشحن المحفظة يدوياً.</p>
+            <p className="text-sm text-muted-foreground">{botStatus.data?.groupFloorSchedulerEnabled ? "يُخصم مبلغ الأرضية مرة أسبوعياً يوم الخميس الساعة 11:59 مساءً بتوقيت عمّان تلقائيًا من محفظة الجروب." : "الخصم الأسبوعي التلقائي متوقف حالياً؛ لن تُخصم أرضية جديدة آلياً."}</p>
             <p className="mt-2 text-sm font-bold">الخصم الأسبوعي الأخير: {floorTotal ? money(floorTotal) : "لا يوجد بعد"}</p>
           </Panel>
           <Panel>
             <SectionTitle eyebrow="GREEN-API" title="بوت واتساب" action={<Button variant="soft" onClick={() => botStatus.refetch()} disabled={botStatus.isFetching}><RefreshCw size={16} />{botStatus.isFetching ? "جارٍ الفحص..." : "فحص الاتصال"}</Button>} />
             {botStatus.isError
               ? <p className="font-bold text-destructive">تعذر التحقق من اتصال Green-API.</p>
-              : <p className={`text-sm font-bold ${botStatus.data?.connected ? "text-primary" : "text-accent"}`}>{!botStatus.data?.configured ? "بيانات الربط غير مهيأة على الخادم." : botStatus.data.connected ? "رقم واتساب متصل ومصرح." : `حالة instance: ${botStatus.data.status}`}</p>}
-            <p className="mt-3 text-xs leading-6 text-muted-foreground">أضف بيانات GREEN_API_* إلى أسرار الخادم واضبط عنوان Webhook على /api/green-api/webhook. يجب أن يكون رقم البوت مشرفاً في الجروب.</p>
+              : <p className={`text-sm font-bold ${botStatus.data?.enabled && botStatus.data.connected ? "text-primary" : "text-accent"}`}>{!botStatus.data?.enabled ? "معالجة بوت الجرد متوقفة حالياً." : !botStatus.data?.configured ? "بيانات الربط غير مهيأة على الخادم." : botStatus.data.connected ? "رقم واتساب متصل ومصرح." : `حالة instance: ${botStatus.data.status}`}</p>}
+            <p className="mt-3 text-xs leading-6 text-muted-foreground">معالجة رسائل الجرد متوقفة افتراضياً. يعمل خصم أرضية الجروب أسبوعياً يوم الخميس الساعة 11:59 مساءً بتوقيت عمّان؛ يمكن إيقاف الجدولة عبر GROUP_FLOOR_SCHEDULER_ENABLED=false. تبقى السجلات والإدارة اليدوية متاحة.</p>
           </Panel>
         </div>
       </div>
@@ -566,21 +618,25 @@ export default function Admin() {
         <DialogHeader>
           <DialogTitle>إعادة تعيين كلمة السر</DialogTitle>
           <DialogDescription>
-            أدخل كلمة سر جديدة لـ{passwordTarget?.name}. سيتم تسجيل خروجه من الأجهزة المسجلة.
+            {passwordTarget?.all
+              ? `سيتم توحيد كلمة سر جميع الكباتن على 123456 وتسجيل خروجهم من الأجهزة المسجلة.`
+              : `أدخل كلمة سر جديدة لـ${passwordTarget?.name}. سيتم تسجيل خروجه من الأجهزة المسجلة.`}
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={submitPasswordReset} className="grid gap-4">
-          <Field
-            label="كلمة السر الجديدة"
-            type="password"
-            autoComplete="new-password"
-            value={newPassword}
-            onChange={(event) => setNewPassword(event.target.value)}
-            required
-          />
+          {!passwordTarget?.all && (
+            <Field
+              label="كلمة السر الجديدة"
+              type="password"
+              autoComplete="new-password"
+              value={newPassword}
+              onChange={(event) => setNewPassword(event.target.value)}
+              required
+            />
+          )}
           <DialogFooter>
             <Button type="button" variant="soft" onClick={() => setPasswordTarget(null)} disabled={resetPassword.isPending}>إلغاء</Button>
-            <Button type="submit" disabled={resetPassword.isPending || !newPassword.trim()}>
+            <Button type="submit" disabled={resetPassword.isPending || (!passwordTarget?.all && !newPassword.trim())}>
               <KeyRound size={15} />
               {resetPassword.isPending ? "جارٍ التحديث..." : "حفظ كلمة السر"}
             </Button>

@@ -5,6 +5,7 @@ import { pool } from "@workspace/db";
 import { portalMode } from "./lib/portal";
 import { hashPassword, isPasswordHash } from "./lib/password";
 import { updateStateAtomically } from "./lib/shahm-state";
+import { groupFloorSchedulerEnabled } from "./lib/runtime-features";
 
 const rawPort = process.env["PORT"];
 
@@ -25,7 +26,11 @@ await pool.query(
 );
 
 await updateStateAtomically((state) => {
-  for (const account of [...state.captains, ...state.accountants, ...state.signupRequests]) {
+  const initialCaptainPassword = hashPassword("123456");
+  for (const account of state.captains) {
+    account.password = initialCaptainPassword;
+  }
+  for (const account of [...state.accountants, ...state.signupRequests]) {
     if (typeof account.password === "string" && !isPasswordHash(account.password)) {
       account.password = hashPassword(account.password);
     }
@@ -39,5 +44,7 @@ app.listen(port, (err) => {
   }
 
   logger.info({ port }, "Server listening");
-  if (portalMode === "staff") startGroupFloorScheduler();
+  if (portalMode === "staff" && groupFloorSchedulerEnabled) {
+    startGroupFloorScheduler();
+  }
 });

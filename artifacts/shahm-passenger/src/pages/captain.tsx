@@ -130,7 +130,7 @@ export default function Captain() {
       <div><p className="mb-1 text-sm font-bold text-primary">مساحة الكابتن</p><h2 className="text-3xl font-extrabold">{data.name}</h2><p className="mt-2 font-mono text-sm text-muted-foreground">{data.phone}</p></div>
       <span className={`rounded-xl px-3 py-2 text-xs font-bold ${data.removedFromGroup ? 'bg-destructive/10 text-destructive' : 'bg-primary/10 text-primary'}`}>{data.removedFromGroup ? 'خارج المجموعة' : 'داخل المجموعة'}</span>
     </div>
-    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
       <a href="#topup" className="block rounded-2xl transition hover:brightness-[.97] focus:outline-none focus:ring-2 focus:ring-primary/40" aria-label="اضغط لطلب شحن رصيد">
         <div className="relative">
           <Metric label="الرصيد الحالي — اضغط لطلب الشحن" value={money(data.balance)} icon={WalletCards} tone="accent" />
@@ -140,7 +140,6 @@ export default function Captain() {
       <Metric label="وحدات الركاب / برايفت" value={data.stats.passengers} icon={Users} />
       <Metric label="وحدات الكراسي الخلفية" value={data.stats.rearSeats} icon={Users} tone="blue" />
       <Metric label="وحدات الأوردرات" value={data.stats.orders} icon={BarChart3} tone="blue" />
-      <Metric label="إجمالي العمولات" value={money(data.stats.totalCommission)} icon={CircleDollarSign} />
     </div>
     <Panel id="topup" className="mt-6">
       <SectionTitle eyebrow="طلب شحن رصيد" title="اطلب شحن محفظتك" />

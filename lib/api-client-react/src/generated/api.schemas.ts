@@ -255,8 +255,14 @@ export const ResetAccountPasswordInputAccountType = {
   accountant: 'accountant',
 } as const;
 
+/**
+ * استخدم phone "*" لتوحيد كلمة السر لجميع الحسابات من نفس النوع
+ */
 export interface ResetAccountPasswordInput {
-  /** @minLength 1 */
+  /**
+     * رقم الحساب، أو * لتوحيد كلمة السر للجميع
+     * @minLength 1
+     */
   phone: string;
   accountType: ResetAccountPasswordInputAccountType;
   /** @minLength 1 */
@@ -283,6 +289,8 @@ export interface PhoneInput {
 }
 
 export interface BotStatus {
+  enabled: boolean;
+  groupFloorSchedulerEnabled: boolean;
   configured: boolean;
   connected: boolean;
   status: string;
