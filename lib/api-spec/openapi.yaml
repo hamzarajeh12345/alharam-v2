@@ -463,7 +463,7 @@ paths:
       summary: Preview WhatsApp group members not yet registered as captains
       responses:
         "200":
-          description: Group members and current Shahm account registration status
+          description: Group members and current Haram account registration status
           content:
             application/json:
               schema:
@@ -849,6 +849,126 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/MessageResponse"
+  /captain/withdraw-requests:
+    post:
+      operationId: createWithdrawRequest
+      tags: [captain]
+      security:
+        - sessionToken: []
+      summary: Request a withdrawal (at most balance − 1 JD reserve − pending withdrawals)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WithdrawalRequestInput"
+      responses:
+        "201":
+          description: Withdrawal request submitted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /admin/withdraw-requests:
+    get:
+      operationId: getWithdrawRequests
+      tags: [admin]
+      summary: List captain withdrawal requests
+      responses:
+        "200":
+          description: Withdrawal requests
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AdminWithdrawalRequest"
+  /admin/withdraw-requests/{id}/approve:
+    post:
+      operationId: approveWithdrawRequest
+      tags: [admin]
+      summary: Approve a withdrawal request and debit the wallet
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: Request approved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+  /admin/withdraw-requests/{id}/reject:
+    post:
+      operationId: rejectWithdrawRequest
+      tags: [admin]
+      summary: Reject a withdrawal request
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: Request rejected
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+  /admin/inventory-rules:
+    get:
+      operationId: getInventoryRules
+      tags: [admin]
+      summary: Inventory rules status and missed commissions preview
+      responses:
+        "200":
+          description: Rules status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InventoryRulesStatus"
+  /admin/commission-audit/repair:
+    post:
+      operationId: repairMissedCommissions
+      tags: [admin]
+      summary: Charge approved replies that were never charged (allowNegativeBalance)
+      responses:
+        "200":
+          description: Repair summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RepairSummary"
+  /admin/whatsapp/recover-24h:
+    post:
+      operationId: recoverWhatsApp24h
+      tags: [admin]
+      summary: Replay the last 24 hours of group messages, then repair commissions
+      responses:
+        "200":
+          description: Recovery summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RecoverySummary"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /admin/whatsapp/sweep:
+    post:
+      operationId: runReplySweep
+      tags: [admin]
+      summary: Run the 60-hour reply sweep now
+      responses:
+        "200":
+          description: Sweep summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SweepSummary"
 components:
   securitySchemes:
     adminKey:
@@ -1029,7 +1149,102 @@ components:
               items:
                 $ref: "#/components/schemas/CaptainPaymentMethod"
             nameSetupRequired: { type: boolean }
-      required: [stats, ledger, paymentMethods, nameSetupRequired]
+            reservedBalance: { type: number }
+            pendingWithdrawals: { type: number }
+            withdrawableBalance: { type: number }
+            withdrawalRequests:
+              type: array
+              items:
+                $ref: "#/components/schemas/WithdrawalRequest"
+      required: [stats, ledger, paymentMethods, nameSetupRequired, reservedBalance, pendingWithdrawals, withdrawableBalance, withdrawalRequests]
+    WithdrawalRequestInput:
+      type: object
+      properties:
+        amount: { type: number }
+        note: { type: string }
+      required: [amount]
+    WithdrawalRequest:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        phone: { type: string }
+        amount: { type: number }
+        note: { type: string }
+        status: { type: string, enum: [pending, approved, rejected] }
+        createdAt: { type: string }
+        resolvedAt: { type: string }
+      required: [id, name, phone, amount, note, status, createdAt]
+    AdminWithdrawalRequest:
+      allOf:
+        - $ref: "#/components/schemas/WithdrawalRequest"
+        - type: object
+          properties:
+            balance: { type: number }
+            withdrawable: { type: number }
+          required: [balance, withdrawable]
+    OkResponse:
+      type: object
+      properties:
+        ok: { type: boolean }
+        balance: { type: number }
+      required: [ok]
+    RepairDetail:
+      type: object
+      properties:
+        messageId: { type: string }
+        consumerPhone: { type: string }
+        producerPhone: { type: string }
+        commission: { type: number }
+        result: { type: string }
+      required: [messageId, consumerPhone, producerPhone, commission, result]
+    RepairSummary:
+      type: object
+      properties:
+        allowNegativeBalance: { type: boolean }
+        checked: { type: number }
+        repaired: { type: number }
+        skipped: { type: number }
+        repairedCommission: { type: number }
+        details:
+          type: array
+          items:
+            $ref: "#/components/schemas/RepairDetail"
+      required: [allowNegativeBalance, checked, repaired, skipped, repairedCommission, details]
+    RecoverySummary:
+      type: object
+      properties:
+        replayed: { type: number }
+        oldest: { type: string, nullable: true }
+        newest: { type: string, nullable: true }
+        repair:
+          $ref: "#/components/schemas/RepairSummary"
+      required: [replayed, oldest, newest, repair]
+    SweepSummary:
+      type: object
+      properties:
+        ran: { type: boolean }
+        reason: { type: string }
+        scanned: { type: number }
+        deleted: { type: number }
+        failed: { type: number }
+        quotaExceeded: { type: boolean }
+      required: [ran, scanned, deleted, failed, quotaExceeded]
+    InventoryRulesStatus:
+      type: object
+      properties:
+        reservedBalanceFils: { type: number }
+        reservedBalance: { type: number }
+        sweepLookbackHours: { type: number }
+        excludedPhones:
+          type: array
+          items: { type: string }
+        sweptReplies: { type: number }
+        rejectedReplies: { type: number }
+        pendingWithdrawals: { type: number }
+        missedCommissions:
+          $ref: "#/components/schemas/RepairSummary"
+      required: [reservedBalanceFils, reservedBalance, sweepLookbackHours, excludedPhones, sweptReplies, rejectedReplies, pendingWithdrawals, missedCommissions]
     AccountantProfile:
       allOf:
         - $ref: "#/components/schemas/ProfileAccount"
@@ -1252,6 +1467,10 @@ components:
     InventoryConfirmation:
       type: object
       properties:
+        rejectionReason:
+          type: string
+          enum: [inactive, insufficient-balance, missing-account]
+        balanceAtReply: { type: number }
         messageId: { type: string }
         requestMessageId: { type: string }
         consumerPhone: { type: string }

@@ -1,5 +1,5 @@
 import { logger } from "./logger";
-import { chargeGroupFloorFee, getState } from "./shahm-state";
+import { chargeGroupFloorFee, getState } from "./haram-state";
 
 const TIME_ZONE = "Asia/Amman";
 const THURSDAY = 4;

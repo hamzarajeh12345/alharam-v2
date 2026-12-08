@@ -4,8 +4,9 @@ import { startGroupFloorScheduler } from "./lib/group-floor-scheduler";
 import { pool } from "@workspace/db";
 import { portalMode } from "./lib/portal";
 import { hashPassword, isPasswordHash } from "./lib/password";
-import { updateStateAtomically } from "./lib/shahm-state";
-import { groupFloorSchedulerEnabled } from "./lib/runtime-features";
+import { updateStateAtomically } from "./lib/haram-state";
+import { groupFloorSchedulerEnabled, inventoryBotEnabled, replySweepEnabled } from "./lib/runtime-features";
+import { startReplySweepScheduler } from "./lib/inventory-sweep";
 
 const rawPort = process.env["PORT"];
 
@@ -22,7 +23,7 @@ if (Number.isNaN(port) || port <= 0) {
 }
 
 await pool.query(
-  "CREATE TABLE IF NOT EXISTS shahm_state (id integer PRIMARY KEY, data jsonb NOT NULL)",
+  "CREATE TABLE IF NOT EXISTS haram_state (id integer PRIMARY KEY, data jsonb NOT NULL)",
 );
 
 await updateStateAtomically((state) => {
@@ -46,5 +47,8 @@ app.listen(port, (err) => {
   logger.info({ port }, "Server listening");
   if (portalMode === "staff" && groupFloorSchedulerEnabled) {
     startGroupFloorScheduler();
+  }
+  if (portalMode === "staff" && inventoryBotEnabled && replySweepEnabled) {
+    startReplySweepScheduler();
   }
 });

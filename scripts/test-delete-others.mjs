@@ -22,12 +22,12 @@ const client = new Client({ connectionString: env.DATABASE_URL, ssl: { rejectUna
 let gid;
 try {
   await client.connect();
-  const result = await client.query("SELECT data->'settings'->>'groupId' AS gid FROM shahm_state WHERE id = 1");
+  const result = await client.query("SELECT data->'settings'->>'groupId' AS gid FROM haram_state WHERE id = 1");
   gid = result.rows[0]?.gid;
 } finally {
   await client.end();
 }
-if (!gid) throw new Error('No configured groupId found in shahm_state.');
+if (!gid) throw new Error('No configured groupId found in haram_state.');
 
 const base = env.GREEN_API_URL?.replace(/\/+$/, '');
 const inst = env.GREEN_API_INSTANCE_ID;

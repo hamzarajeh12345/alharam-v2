@@ -16,8 +16,8 @@ import {
   type InventoryItem,
   type InventoryRequest,
   type InventorySettlement,
-  type ShahmState,
-} from "../lib/shahm-state";
+  type HaramState,
+} from "../lib/haram-state";
 import {
   commissionAllocations,
   commissionForRequest,
@@ -176,7 +176,7 @@ function requestFromStored(
 }
 
 function storedReferences(
-  state: ShahmState,
+  state: HaramState,
   confirmation: InventoryConfirmation,
 ): InventorySettlement[] {
   if (confirmation.settlements?.length) return confirmation.settlements;
@@ -210,7 +210,7 @@ function storedReferences(
 }
 
 function referenceState(
-  state: ShahmState,
+  state: HaramState,
   confirmation: InventoryConfirmation,
   settlement: InventorySettlement,
 ): RefState {
@@ -304,10 +304,10 @@ async function enrichHistory(
 }
 
 function buildReconciledState(
-  original: ShahmState,
+  original: HaramState,
   history: HistoryMessage[],
   startMs: number,
-): { state: ShahmState; summary: Omit<ReconciliationSummary, "planHash" | "canApply"> } {
+): { state: HaramState; summary: Omit<ReconciliationSummary, "planHash" | "canApply"> } {
   const state = structuredClone(original);
   const captains = new Set(state.captains.map((captain) => normalizePhone(captain.phone)));
   const allStoredRequests = new Map(state.inventoryRequests.map((request) => [request.messageId, request]));
@@ -791,6 +791,8 @@ function buildReconciledState(
           "automatic",
           referenceId,
           commissions[index],
+          // Admin maintenance replays history as it happened, like repairCommissions.
+          { allowNegativeBalance: true },
         );
         appliedSettlements.push({
           ...item,

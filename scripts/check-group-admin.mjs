@@ -1,4 +1,4 @@
-// Diagnostic: reads groupId from shahm_state and verifies bot admin status.
+// Diagnostic: reads groupId from haram_state and verifies bot admin status.
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { readFileSync } from 'node:fs';
@@ -27,7 +27,7 @@ async function call(method, httpMethod, body) {
 
 const client = new Client({ connectionString: env.DATABASE_URL, ssl: { rejectUnauthorized: false } });
 await client.connect();
-const r = await client.query("SELECT data->'settings'->>'groupId' AS gid FROM shahm_state WHERE id = 1");
+const r = await client.query("SELECT data->'settings'->>'groupId' AS gid FROM haram_state WHERE id = 1");
 await client.end();
 const gid = r.rows[0]?.gid;
 console.log('Configured groupId:', gid);

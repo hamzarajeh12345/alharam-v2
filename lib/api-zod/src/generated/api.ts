@@ -115,7 +115,20 @@ export const GetCaptainMeResponse = zod.object({
   "name": zod.string(),
   "details": zod.string()
 })),
-  "nameSetupRequired": zod.boolean()
+  "nameSetupRequired": zod.boolean(),
+  "reservedBalance": zod.number(),
+  "pendingWithdrawals": zod.number(),
+  "withdrawableBalance": zod.number(),
+  "withdrawalRequests": zod.array(zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "phone": zod.string(),
+  "amount": zod.number(),
+  "note": zod.string(),
+  "status": zod.enum(['pending', 'approved', 'rejected']),
+  "createdAt": zod.string(),
+  "resolvedAt": zod.string().optional()
+}))
 }))
 
 
@@ -365,6 +378,8 @@ export const GetAdminInventoryResponse = zod.object({
   "createdAt": zod.string()
 })),
   "confirmations": zod.array(zod.object({
+  "rejectionReason": zod.enum(['inactive', 'insufficient-balance', 'missing-account']).optional(),
+  "balanceAtReply": zod.number().optional(),
   "messageId": zod.string(),
   "requestMessageId": zod.string(),
   "consumerPhone": zod.string(),
@@ -937,6 +952,149 @@ export const AccountantRemoveFromGroupBody = zod.object({
 export const AccountantRemoveFromGroupResponse = zod.object({
   "ok": zod.boolean(),
   "message": zod.string().optional()
+})
+
+
+/**
+ * @summary Request a withdrawal (at most balance − 1 JD reserve − pending withdrawals)
+ */
+export const CreateWithdrawRequestBody = zod.object({
+  "amount": zod.number(),
+  "note": zod.string().optional()
+})
+
+export const CreateWithdrawRequestResponse = zod.object({
+  "ok": zod.boolean(),
+  "message": zod.string().optional()
+})
+
+
+/**
+ * @summary List captain withdrawal requests
+ */
+export const GetWithdrawRequestsResponseItem = zod.object({
+  "id": zod.string(),
+  "name": zod.string(),
+  "phone": zod.string(),
+  "amount": zod.number(),
+  "note": zod.string(),
+  "status": zod.enum(['pending', 'approved', 'rejected']),
+  "createdAt": zod.string(),
+  "resolvedAt": zod.string().optional()
+}).and(zod.object({
+  "balance": zod.number(),
+  "withdrawable": zod.number()
+}))
+export const GetWithdrawRequestsResponse = zod.array(GetWithdrawRequestsResponseItem)
+
+
+/**
+ * @summary Approve a withdrawal request and debit the wallet
+ */
+export const ApproveWithdrawRequestParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const ApproveWithdrawRequestResponse = zod.object({
+  "ok": zod.boolean(),
+  "balance": zod.number().optional()
+})
+
+
+/**
+ * @summary Reject a withdrawal request
+ */
+export const RejectWithdrawRequestParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const RejectWithdrawRequestResponse = zod.object({
+  "ok": zod.boolean(),
+  "balance": zod.number().optional()
+})
+
+
+/**
+ * @summary Inventory rules status and missed commissions preview
+ */
+export const GetInventoryRulesResponse = zod.object({
+  "reservedBalanceFils": zod.number(),
+  "reservedBalance": zod.number(),
+  "sweepLookbackHours": zod.number(),
+  "excludedPhones": zod.array(zod.string()),
+  "sweptReplies": zod.number(),
+  "rejectedReplies": zod.number(),
+  "pendingWithdrawals": zod.number(),
+  "missedCommissions": zod.object({
+  "allowNegativeBalance": zod.boolean(),
+  "checked": zod.number(),
+  "repaired": zod.number(),
+  "skipped": zod.number(),
+  "repairedCommission": zod.number(),
+  "details": zod.array(zod.object({
+  "messageId": zod.string(),
+  "consumerPhone": zod.string(),
+  "producerPhone": zod.string(),
+  "commission": zod.number(),
+  "result": zod.string()
+}))
+})
+})
+
+
+/**
+ * @summary Charge approved replies that were never charged (allowNegativeBalance)
+ */
+export const RepairMissedCommissionsResponse = zod.object({
+  "allowNegativeBalance": zod.boolean(),
+  "checked": zod.number(),
+  "repaired": zod.number(),
+  "skipped": zod.number(),
+  "repairedCommission": zod.number(),
+  "details": zod.array(zod.object({
+  "messageId": zod.string(),
+  "consumerPhone": zod.string(),
+  "producerPhone": zod.string(),
+  "commission": zod.number(),
+  "result": zod.string()
+}))
+})
+
+
+/**
+ * @summary Replay the last 24 hours of group messages, then repair commissions
+ */
+export const RecoverWhatsApp24hResponse = zod.object({
+  "replayed": zod.number(),
+  "oldest": zod.string().nullable(),
+  "newest": zod.string().nullable(),
+  "repair": zod.object({
+  "allowNegativeBalance": zod.boolean(),
+  "checked": zod.number(),
+  "repaired": zod.number(),
+  "skipped": zod.number(),
+  "repairedCommission": zod.number(),
+  "details": zod.array(zod.object({
+  "messageId": zod.string(),
+  "consumerPhone": zod.string(),
+  "producerPhone": zod.string(),
+  "commission": zod.number(),
+  "result": zod.string()
+}))
+})
+})
+
+
+/**
+ * @summary Run the 60-hour reply sweep now
+ */
+export const RunReplySweepResponse = zod.object({
+  "ran": zod.boolean(),
+  "reason": zod.string().optional(),
+  "scanned": zod.number(),
+  "deleted": zod.number(),
+  "failed": zod.number(),
+  "quotaExceeded": zod.boolean()
 })
 
 

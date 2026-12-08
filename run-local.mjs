@@ -27,14 +27,14 @@ run('api-server', path.join(root, 'artifacts', 'api-server'), ['run', 'dev']);
 // Passenger portal Vite dev server on PORT 5001
 const viteEnv = { ...process.env, PORT: '5001' };
 const vite = spawn(pnpm, ['run', 'dev'], {
-  cwd: path.join(root, 'artifacts', 'shahm-passenger'),
+  cwd: path.join(root, 'artifacts', 'haram-passenger'),
   env: viteEnv,
   shell: true,
   detached: true,
   stdio: 'ignore',
 });
 vite.unref();
-console.log('[run-local] started shahm-passenger (vite) on port 5001');
+console.log('[run-local] started haram-passenger (vite) on port 5001');
 console.log('API server ready when you see "Server listening" in its window/log.');
 console.log('Open the app at: http://localhost:5001/');
 

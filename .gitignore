@@ -51,14 +51,12 @@ Thumbs.db
 # Replit
 .cache/
 .local/
-.neon
 
 .tools
 logs
 *.log
 .tmp-*
 skills-lock.json
-neon.ts
 vite-run*.log
 server*.log
 server-*.log

@@ -9,10 +9,15 @@ import type { CaptainPaymentMethod } from './captainPaymentMethod';
 import type { LedgerEntry } from './ledgerEntry';
 import type { ProfileAccount } from './profileAccount';
 import type { Stats } from './stats';
+import type { WithdrawalRequest } from './withdrawalRequest';
 
 export type CaptainProfile = ProfileAccount & {
   stats: Stats;
   ledger: LedgerEntry[];
   paymentMethods: CaptainPaymentMethod[];
   nameSetupRequired: boolean;
+  reservedBalance: number;
+  pendingWithdrawals: number;
+  withdrawableBalance: number;
+  withdrawalRequests: WithdrawalRequest[];
 };

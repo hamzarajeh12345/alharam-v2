@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" role="img" aria-label="الهرم">
+  <defs>
+    <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFE45C"/>
+      <stop offset=".55" stop-color="#FFC400"/>
+      <stop offset="1" stop-color="#E29A00"/>
+    </linearGradient>
+    <linearGradient id="goldSide" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#F0A800"/>
+      <stop offset="1" stop-color="#A86A00"/>
+    </linearGradient>
+  </defs>
+  <rect width="200" height="200" rx="44" fill="#0B0B0C"/>
+  <!-- pyramid: lit face + shaded face, three layers -->
+  <path d="M100 30 L160 150 L100 150 Z" fill="url(#goldSide)"/>
+  <path d="M100 30 L40 150 L100 150 Z" fill="url(#gold)"/>
+  <path d="M70 90 L130 90" stroke="#0B0B0C" stroke-width="5"/>
+  <path d="M55 120 L145 120" stroke="#0B0B0C" stroke-width="5"/>
+  <!-- road sweeping across the base -->
+  <path d="M18 168 C70 160 110 150 150 118 C162 108 170 96 174 84" fill="none" stroke="#FFFFFF" stroke-width="16" stroke-linecap="round"/>
+  <path d="M18 168 C70 160 110 150 150 118 C162 108 170 96 174 84" fill="none" stroke="#0B0B0C" stroke-width="3" stroke-dasharray="9 8" stroke-linecap="round"/>
+  <!-- location pin -->
+  <path d="M168 22 C155 22 146 31 146 43 C146 58 168 78 168 78 C168 78 190 58 190 43 C190 31 181 22 168 22 Z" fill="#FFC400" stroke="#0B0B0C" stroke-width="3"/>
+  <circle cx="168" cy="43" r="7.5" fill="#0B0B0C"/>
+</svg>

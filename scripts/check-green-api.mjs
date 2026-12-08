@@ -30,7 +30,7 @@ console.log('\nInstance wid (bot phone):', settings.wid);
 const wid = String(settings.wid || '').replace(/\D/g, '');
 console.log('Bot digits:', wid, wid.endsWith('790905611') ? '=> matches 0790905611' : '=> DOES NOT match 0790905611!');
 
-const stateFile = readFileSync(new URL('../artifacts/api-server/src/lib/shahm-state.ts', import.meta.url), 'utf8');
+const stateFile = readFileSync(new URL('../artifacts/api-server/src/lib/haram-state.ts', import.meta.url), 'utf8');
 // Group id comes from DB settings; try to fetch chats via getContacts? Simpler: ask user? 
 // Instead use last received messages via getChatHistory of the group if known.
 console.log('\nNOTE: to verify group admin status, send a group message and watch the API-server log');

@@ -8,9 +8,12 @@
 import type { InventoryConfirmationCategoriesItem } from './inventoryConfirmationCategoriesItem';
 import type { InventoryConfirmationCategory } from './inventoryConfirmationCategory';
 import type { InventoryConfirmationItemsItem } from './inventoryConfirmationItemsItem';
+import type { InventoryConfirmationRejectionReason } from './inventoryConfirmationRejectionReason';
 import type { InventoryConfirmationStatus } from './inventoryConfirmationStatus';
 
 export interface InventoryConfirmation {
+  rejectionReason?: InventoryConfirmationRejectionReason;
+  balanceAtReply?: number;
   messageId: string;
   requestMessageId: string;
   consumerPhone: string;

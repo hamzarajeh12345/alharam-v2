@@ -116,12 +116,95 @@ export interface CaptainPaymentMethod {
   details: string;
 }
 
+export type WithdrawalRequestStatus = typeof WithdrawalRequestStatus[keyof typeof WithdrawalRequestStatus];
+
+
+export const WithdrawalRequestStatus = {
+  pending: 'pending',
+  approved: 'approved',
+  rejected: 'rejected',
+} as const;
+
+export interface WithdrawalRequest {
+  id: string;
+  name: string;
+  phone: string;
+  amount: number;
+  note: string;
+  status: WithdrawalRequestStatus;
+  createdAt: string;
+  resolvedAt?: string;
+}
+
 export type CaptainProfile = ProfileAccount & {
   stats: Stats;
   ledger: LedgerEntry[];
   paymentMethods: CaptainPaymentMethod[];
   nameSetupRequired: boolean;
+  reservedBalance: number;
+  pendingWithdrawals: number;
+  withdrawableBalance: number;
+  withdrawalRequests: WithdrawalRequest[];
 };
+
+export interface WithdrawalRequestInput {
+  amount: number;
+  note?: string;
+}
+
+export type AdminWithdrawalRequest = WithdrawalRequest & {
+  balance: number;
+  withdrawable: number;
+};
+
+export interface OkResponse {
+  ok: boolean;
+  balance?: number;
+}
+
+export interface RepairDetail {
+  messageId: string;
+  consumerPhone: string;
+  producerPhone: string;
+  commission: number;
+  result: string;
+}
+
+export interface RepairSummary {
+  allowNegativeBalance: boolean;
+  checked: number;
+  repaired: number;
+  skipped: number;
+  repairedCommission: number;
+  details: RepairDetail[];
+}
+
+export interface RecoverySummary {
+  replayed: number;
+  oldest: string | null;
+  newest: string | null;
+  repair: RepairSummary;
+}
+
+export interface SweepSummary {
+  ran: boolean;
+  reason?: string;
+  scanned: number;
+  deleted: number;
+  failed: number;
+  quotaExceeded: boolean;
+}
+
+export interface InventoryRulesStatus {
+  reservedBalanceFils: number;
+  reservedBalance: number;
+  sweepLookbackHours: number;
+  excludedPhones: string[];
+  sweptReplies: number;
+  rejectedReplies: number;
+  pendingWithdrawals: number;
+  missedCommissions: RepairSummary;
+}
 
 export type AccountantProfileTotals = {
   passengers: number;
@@ -360,6 +443,15 @@ export interface InventoryRequest {
   createdAt: string;
 }
 
+export type InventoryConfirmationRejectionReason = typeof InventoryConfirmationRejectionReason[keyof typeof InventoryConfirmationRejectionReason];
+
+
+export const InventoryConfirmationRejectionReason = {
+  inactive: 'inactive',
+  'insufficient-balance': 'insufficient-balance',
+  'missing-account': 'missing-account',
+} as const;
+
 export type InventoryConfirmationCategory = typeof InventoryConfirmationCategory[keyof typeof InventoryConfirmationCategory];
 
 
@@ -405,6 +497,8 @@ export const InventoryConfirmationStatus = {
 } as const;
 
 export interface InventoryConfirmation {
+  rejectionReason?: InventoryConfirmationRejectionReason;
+  balanceAtReply?: number;
   messageId: string;
   requestMessageId: string;
   consumerPhone: string;

@@ -11,7 +11,7 @@ const app: Express = express();
 app.set("trust proxy", process.env.NODE_ENV === "production" ? 1 : false);
 const frontendDirectory = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
-  `../../shahm-passenger/dist/${portalMode}/public`,
+  `../../haram-passenger/dist/${portalMode}/public`,
 );
 
 type RateBucket = { count: number; resetAt: number };
@@ -127,7 +127,12 @@ app.use("/api", (req, res, next) => {
     (path === "/healthz" && req.method === "GET") ||
     (path === "/signup" && req.method === "POST") ||
     (path === "/captain/login" && req.method === "POST") ||
-    (path === "/captain/me" && req.method === "GET");
+    (path === "/captain/me" && req.method === "GET") ||
+    // The captain wallet page: name setup, top-up and withdrawal requests.
+    (path === "/captain/profile/name" && req.method === "POST") ||
+    (path === "/captain/topup-requests/receipt" && req.method === "POST") ||
+    (path === "/captain/topup-requests" && req.method === "POST") ||
+    (path === "/captain/withdraw-requests" && req.method === "POST");
 
   if (portalMode === "captain" && !captainOnlyRoute) {
     res.status(404).json({ error: "Not found" });
@@ -141,9 +146,11 @@ app.use((req, res, next) => {
   const isStaticAsset =
     path.startsWith("/assets/") ||
     path === "/favicon.ico" ||
+    path === "/favicon.svg" ||
     path === "/robots.txt" ||
-    path === "/shahm-logo.jpg" ||
-    path === "/shahm-mark.jpg";
+    path === "/haram-logo.jpg" ||
+    path === "/haram-banner.jpg" ||
+    path === "/haram-mark.svg";
   const captainOnlyPath =
     isStaticAsset ||
     path === "/" ||

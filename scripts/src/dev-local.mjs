@@ -31,9 +31,9 @@ if (!pgBin) {
 }
 
 const PG_PORT = 5433;
-const PG_USER = "shahm";
-const PG_PASSWORD = "shahm";
-const PG_DB = "shahm";
+const PG_USER = "haram";
+const PG_PASSWORD = "haram";
+const PG_DB = "haram";
 const DATA_DIR = path.join(root, ".local-pg");
 
 const waitForPort = (port, timeoutMs = 30000) =>

@@ -1,5 +1,6 @@
 import { logger } from "./logger";
-import { canReverseCommission, commissionFor, createId, getState, normalizePhone, recordCommission, reverseCommission, updateStateAtomically, type CommissionCategory, type InventoryItem, type InventorySettlement } from "./shahm-state";
+import { canReverseCommission, commissionFor, createId, getState, money, normalizePhone, recordCommission, reverseCommission, updateStateAtomically, type CommissionCategory, type InventoryItem, type InventorySettlement } from "./haram-state";
+import { CAPTAIN_RESERVED_BALANCE, hasBalanceForCommission, isActiveCaptain, isExcludedPhone, rememberId, type ChargeOptions } from "./inventory-rules";
 import {
   deleteGreenApiMessage,
   getGreenApiMessage,
@@ -333,23 +334,20 @@ async function announceDeletionReason(
 async function announceUncountedCommission(
   chatId: string,
   consumerPhone: string,
+  reason: "inactive" | "insufficient-balance" | "missing-account",
   balance: number | null,
   commission: number,
   quotedMessageId?: string,
-  deletionFailure?: DeletionFailure,
 ): Promise<void> {
   try {
-    const explanation = balance === null
+    const explanation = reason === "missing-account" || balance === null
       ? "تعذر العثور على أحد الحسابات المرتبطة بالطلب"
-      : `رصيده ${balance} د.أ والعمولة ${commission} د.أ`;
-    const deletionNote = deletionFailure === "quota-exceeded"
-      ? " كما تعذر حذف الطلب لأن حصة GREEN-API مستنفدة (HTTP 466)، ويلزم ترقية الخطة"
-      : deletionFailure === "provider-error"
-        ? " كما تعذر حذف الطلب عبر GREEN-API"
-        : "";
+      : reason === "inactive"
+        ? "حساب الكابتن غير مفعّل"
+        : `رصيده ${money(balance)} د.أ والمطلوب ${money(commission + CAPTAIN_RESERVED_BALANCE)} د.أ (العمولة ${money(commission)} + احتياطي ${CAPTAIN_RESERVED_BALANCE} د.أ)`;
     await sendGreenApiMessage(
       chatId,
-      `⚠️ لم تُحتسب العملية على ${consumerPhone}: ${explanation}. راجع الإدارة لتصحيح بيانات الجرد.${deletionNote}`,
+      `⚠️ لم تُحتسب العملية على ${consumerPhone}: ${explanation}. تم رفض الرد ولن يُحتسب لاحقًا.`,
       quotedMessageId,
     );
   } catch (err) {
@@ -411,7 +409,215 @@ async function ensureAdminWarning(chatId: string): Promise<void> {
   }
 }
 
-export async function processGreenApiWebhook(payload: unknown): Promise<void> {
+export type WebhookOptions = {
+  /**
+   * Replaying WhatsApp history for the admin recovery tool: never delete or
+   * announce anything, and charge with allowNegativeBalance.
+   */
+  recovery?: boolean;
+};
+
+type HaramStateValue = Awaited<ReturnType<typeof getState>>;
+type InventoryConfirmationValue = HaramStateValue["inventoryConfirmations"][number];
+
+export type SettleResult =
+  | { kind: "settled"; commission: number }
+  | { kind: "rejected"; reason: "inactive" | "insufficient-balance" | "missing-account"; consumerPhone: string; balance: number | null; commission: number }
+  | { kind: "reversal-unavailable" };
+
+/**
+ * Charges one reply (rule 3): the consumer pays the commission to the request
+ * owner once per request. Any earlier charge on the same request moves to this
+ * reply. Without allowNegativeBalance the consumer must be ACTIVE and keep the
+ * 1 JD reserve; otherwise the reply becomes REJECTED and later 👍 are ignored.
+ */
+export function settleConfirmation(
+  current: HaramStateValue,
+  confirmation: InventoryConfirmationValue,
+  approvedBy: string,
+  options: ChargeOptions = {},
+): SettleResult {
+  const inventoryRequest = current.inventoryRequests.find(
+    (entry) => entry.messageId === confirmation.requestMessageId,
+  );
+  const consumer = findCaptainByNormalizedPhone(current, confirmation.consumerPhone);
+  const producer = findCaptainByNormalizedPhone(current, confirmation.producerPhone);
+  const items = requestItems(confirmation);
+  const allocations = commissionAllocations(current, confirmation);
+  const categories = [...new Set(items.map((item) => item.category))];
+  const commission = commissionForRequest(current, confirmation);
+  confirmation.commission = commission;
+  confirmation.approvalReactionBy = approvedBy;
+
+  const reject = (reason: "inactive" | "insufficient-balance" | "missing-account", balance: number | null): SettleResult => {
+    confirmation.status = "rejected";
+    confirmation.rejectionReason = reason;
+    return { kind: "rejected", reason, consumerPhone: confirmation.consumerPhone, balance, commission };
+  };
+  if (!consumer || !producer) return reject("missing-account", null);
+
+  const previousSettlements = current.inventoryConfirmations.filter((entry) =>
+    entry.requestMessageId === confirmation.requestMessageId &&
+    entry.messageId !== confirmation.messageId &&
+    entry.status === "settled",
+  );
+  const previousSettlementAccounts = previousSettlements.map((previous) => ({
+    confirmation: previous,
+    consumer: findCaptainByNormalizedPhone(current, previous.consumerPhone),
+    producer: findCaptainByNormalizedPhone(current, previous.producerPhone),
+  }));
+
+  if (!options.allowNegativeBalance) {
+    if (!isActiveCaptain(consumer)) return reject("inactive", consumer.balance);
+    // A charge that moves from this consumer's own earlier reply is refunded first.
+    const refund = previousSettlementAccounts
+      .filter(({ consumer: previousConsumer }) => previousConsumer?.phone === consumer.phone)
+      .reduce((total, { confirmation: previous }) => total + previous.commission, 0);
+    if (!hasBalanceForCommission(consumer.balance + refund, commission)) {
+      return reject("insufficient-balance", consumer.balance);
+    }
+  }
+
+  if (
+    previousSettlementAccounts.some(({ confirmation: previous, consumer: previousConsumer, producer: previousProducer }) =>
+      !previousConsumer ||
+      !previousProducer ||
+      settlementsForConfirmation(current, previous).some((settlement) => !canReverseCommission(
+        current,
+        settlement.referenceId,
+        previousConsumer,
+        previousProducer,
+        settlement.category,
+        settlement.price,
+      ))
+    )
+  ) {
+    return { kind: "reversal-unavailable" };
+  }
+  for (const { confirmation: previous, consumer: previousConsumer, producer: previousProducer } of previousSettlementAccounts) {
+    if (!previousConsumer || !previousProducer) return { kind: "reversal-unavailable" };
+    for (const settlement of settlementsForConfirmation(current, previous)) {
+      if (!reverseCommission(
+        current,
+        settlement.referenceId,
+        previousConsumer,
+        previousProducer,
+        settlement.category,
+        settlement.price,
+      )) return { kind: "reversal-unavailable" };
+    }
+    previous.status = "reversed";
+  }
+  if (previousSettlements.length && inventoryRequest) {
+    inventoryRequest.settlementStatus = "reversed";
+  }
+
+  const settlementIds: Partial<Record<CommissionCategory, string>> = {};
+  const settlements: InventorySettlement[] = [];
+  for (const [index, item] of items.entries()) {
+    const settlementId = createId();
+    recordCommission(current, consumer, producer, item.category, item.price, "automatic", settlementId, allocations[index], options);
+    settlementIds[item.category] = settlementId;
+    settlements.push({ ...item, referenceId: settlementId, commission: allocations[index] });
+  }
+  confirmation.items = items;
+  confirmation.categories = categories;
+  confirmation.settlements = settlements;
+  confirmation.settlementIds = settlementIds;
+  confirmation.settlementId = settlements[0]?.referenceId;
+  confirmation.status = "settled";
+  confirmation.rejectionReason = undefined;
+  if (inventoryRequest) {
+    inventoryRequest.settlementId = confirmation.settlementId;
+    inventoryRequest.settlementStatus = "settled";
+  }
+  return { kind: "settled", commission };
+}
+
+export type RepairSummary = {
+  allowNegativeBalance: boolean;
+  checked: number;
+  repaired: number;
+  skipped: number;
+  repairedCommission: number;
+  details: Array<{
+    messageId: string;
+    consumerPhone: string;
+    producerPhone: string;
+    commission: number;
+    result: "repaired" | "already-charged" | "missing-account" | "inactive" | "insufficient-balance" | "reversal-unavailable";
+  }>;
+};
+
+/**
+ * Rule 6: repairCommissions charges replies the owner approved with 👍 that
+ * were never charged (REJECTED at approval). With allowNegativeBalance the
+ * balance may go below zero; this is only used by the admin tools.
+ */
+export function repairCommissions(
+  current: HaramStateValue,
+  options: ChargeOptions & { dryRun?: boolean } = {},
+): RepairSummary {
+  const summary: RepairSummary = {
+    allowNegativeBalance: Boolean(options.allowNegativeBalance),
+    checked: 0,
+    repaired: 0,
+    skipped: 0,
+    repairedCommission: 0,
+    details: [],
+  };
+  const candidates = current.inventoryConfirmations.filter((entry) =>
+    entry.status === "rejected" && Boolean(entry.approvalReactionBy),
+  );
+  for (const confirmation of candidates) {
+    summary.checked++;
+    const alreadyCharged = current.inventoryConfirmations.some((entry) =>
+      entry.requestMessageId === confirmation.requestMessageId && entry.status === "settled",
+    );
+    const base = {
+      messageId: confirmation.messageId,
+      consumerPhone: confirmation.consumerPhone,
+      producerPhone: confirmation.producerPhone,
+      commission: commissionForRequest(current, confirmation),
+    };
+    if (alreadyCharged) {
+      summary.skipped++;
+      summary.details.push({ ...base, result: "already-charged" });
+      continue;
+    }
+    if (options.dryRun) {
+      const consumer = findCaptainByNormalizedPhone(current, confirmation.consumerPhone);
+      const producer = findCaptainByNormalizedPhone(current, confirmation.producerPhone);
+      const result = !consumer || !producer
+        ? "missing-account" as const
+        : !options.allowNegativeBalance && !isActiveCaptain(consumer)
+          ? "inactive" as const
+          : !options.allowNegativeBalance && !hasBalanceForCommission(consumer.balance, base.commission)
+            ? "insufficient-balance" as const
+            : "repaired" as const;
+      if (result === "repaired") {
+        summary.repaired++;
+        summary.repairedCommission = money(summary.repairedCommission + base.commission);
+      } else {
+        summary.skipped++;
+      }
+      summary.details.push({ ...base, result });
+      continue;
+    }
+    const result = settleConfirmation(current, confirmation, confirmation.approvalReactionBy || "", options);
+    if (result.kind === "settled") {
+      summary.repaired++;
+      summary.repairedCommission = money(summary.repairedCommission + result.commission);
+      summary.details.push({ ...base, commission: result.commission, result: "repaired" });
+    } else {
+      summary.skipped++;
+      summary.details.push({ ...base, result: result.kind === "rejected" ? result.reason : "reversal-unavailable" });
+    }
+  }
+  return summary;
+}
+
+export async function processGreenApiWebhook(payload: unknown, options: WebhookOptions = {}): Promise<void> {
   const body = object(payload);
   const senderData = object(body?.senderData);
   const chatId = stringValue(senderData?.chatId);
@@ -419,14 +625,14 @@ export async function processGreenApiWebhook(payload: unknown): Promise<void> {
   const key = body?.typeWebhook === "incomingMessageReceived" && chatId && messageId
     ? `${chatId}:${messageId}`
     : "";
-  if (!key) return handleGreenApiWebhook(payload);
+  if (!key) return handleGreenApiWebhook(payload, options);
 
   const existing = inFlightWebhooks.get(key);
   if (existing) return existing;
 
   // Process distinct messages concurrently so one slow history lookup or delete
   // does not hold up the next message's moderation decision.
-  const operation = handleGreenApiWebhook(payload);
+  const operation = handleGreenApiWebhook(payload, options);
   inFlightWebhooks.set(key, operation);
   try {
     await operation;
@@ -435,7 +641,33 @@ export async function processGreenApiWebhook(payload: unknown): Promise<void> {
   }
 }
 
-async function handleGreenApiWebhook(payload: unknown): Promise<void> {
+/** Turn a getChatHistory record into the webhook shape and replay it. */
+export async function replayHistoryMessage(chatId: string, record: Record<string, unknown>): Promise<void> {
+  await processGreenApiWebhook({
+    typeWebhook: "incomingMessageReceived",
+    idMessage: record.idMessage,
+    timestamp: record.timestamp,
+    senderData: { chatId, sender: record.senderId },
+    messageData: record,
+  }, { recovery: true });
+}
+
+async function deleteRejectedReply(
+  chatId: string,
+  messageId: string,
+  senderPhone: string,
+  reason: string,
+): Promise<void> {
+  if (isExcludedPhone(senderPhone)) return;
+  logger.info({ reason }, "Deleting a reply that does not meet the inventory rules");
+  // No message is sent to the captain when a reply is removed.
+  const deletion = await deleteWithRetry(chatId, messageId, 3);
+  if (deletion.deleted) {
+    await updateStateAtomically((current) => rememberId(current.sweptMessageIds, messageId, 5_000));
+  }
+}
+
+async function handleGreenApiWebhook(payload: unknown, options: WebhookOptions = {}): Promise<void> {
   const body = object(payload);
   if (body?.typeWebhook !== "incomingMessageReceived") {
     logger.info({ eventType: stringValue(body?.typeWebhook) || "unknown" }, "Ignoring GREEN-API webhook event");
@@ -467,24 +699,28 @@ async function handleGreenApiWebhook(payload: unknown): Promise<void> {
     logger.warn({ senderIsLid: senderId.toLowerCase().endsWith("@lid") }, "Could not resolve GREEN-API sender phone; skipping moderation to avoid deleting a valid captain's message");
     return;
   }
-  logger.info({ messageType: stringValue(messageData.typeMessage) || "unknown", hasSender: true, senderIsLid: senderId.toLowerCase().endsWith("@lid"), groupChat: chatId.endsWith("@g.us") }, "Processing GREEN-API group message");
+  const recovery = options.recovery === true;
+  const chargeOptions: ChargeOptions = { allowNegativeBalance: recovery };
+  const excluded = isExcludedPhone(senderPhone);
+  logger.info({ messageType: stringValue(messageData.typeMessage) || "unknown", hasSender: true, senderIsLid: senderId.toLowerCase().endsWith("@lid"), groupChat: chatId.endsWith("@g.us"), recovery }, "Processing GREEN-API group message");
   const messageType = stringValue(messageData.typeMessage);
   const actor = findCaptainByNormalizedPhone(state, senderPhone);
   if (!actor) {
+    if (recovery || excluded) return;
     logger.info("Deleting group message because sender is not a registered captain");
     const deletion = await deleteWithRetry(chatId, messageId, 3);
     await announceDeletionReason(chatId, senderPhone, "الحساب غير مسجل ككابتن في النظام", deletion);
     return;
   }
-  if (actor.removedFromGroup) {
-    logger.info({ senderPhone }, "Ignoring inventory activity from a captain suspended by administration");
-    return;
-  }
 
   if (messageType === "reactionMessage") {
+    if (actor.removedFromGroup) {
+      logger.info({ senderPhone }, "Ignoring a reaction from a captain suspended by administration");
+      return;
+    }
     const reaction = object(messageData.extendedTextMessageData) || object(messageData.reactionMessageData);
     const emoji = stringValue(reaction?.text)
-      .replace(/[\uFE0E\uFE0F]/g, "")
+      .replace(/[︎️]/g, "")
       .replace(/[\u{1F3FB}-\u{1F3FF}]/gu, "");
     const targetId = getQuotedMessageId(messageData) || stringValue(reaction?.stanzaId) || stringValue(reaction?.idMessage);
     const isApproval = emoji === "👍";
@@ -492,6 +728,9 @@ async function handleGreenApiWebhook(payload: unknown): Promise<void> {
     const isReactionRemoval = !isApproval && !isReversal;
     if (!targetId) return;
     const result = await updateStateAtomically((current) => {
+      // Each reaction is applied once, even when a webhook or a history replay repeats it.
+      if (current.processedMessageIds.includes(messageId)) return "duplicate" as const;
+      rememberId(current.processedMessageIds, messageId);
       const confirmation = current.inventoryConfirmations.find((entry) =>
         entry.messageId === targetId &&
         (isApproval
@@ -503,12 +742,12 @@ async function handleGreenApiWebhook(payload: unknown): Promise<void> {
               : normalizePhone(entry.approvalReactionBy) === senderPhone)),
       );
       if (!confirmation) return "ignored" as const;
-      const inventoryRequest = current.inventoryRequests.find(
-        (entry) => entry.messageId === confirmation.requestMessageId,
-      );
-      const consumer = findCaptainByNormalizedPhone(current, confirmation.consumerPhone);
-      const producer = findCaptainByNormalizedPhone(current, confirmation.producerPhone);
       if (isReversal || isReactionRemoval) {
+        const inventoryRequest = current.inventoryRequests.find(
+          (entry) => entry.messageId === confirmation.requestMessageId,
+        );
+        const consumer = findCaptainByNormalizedPhone(current, confirmation.consumerPhone);
+        const producer = findCaptainByNormalizedPhone(current, confirmation.producerPhone);
         if (!consumer || !producer) return "reversal-unavailable" as const;
         const settlements = settlementsForConfirmation(current, confirmation);
         if (settlements.some((settlement) => !canReverseCommission(
@@ -533,85 +772,11 @@ async function handleGreenApiWebhook(payload: unknown): Promise<void> {
         if (inventoryRequest) inventoryRequest.settlementStatus = "reversed";
         return "reversed" as const;
       }
-      const previousSettlements = current.inventoryConfirmations.filter((entry) =>
-        entry.requestMessageId === confirmation.requestMessageId &&
-        entry.messageId !== confirmation.messageId &&
-        entry.status === "settled",
-      );
-      const previousSettlementAccounts = previousSettlements.map((previous) => ({
-        confirmation: previous,
-        consumer: findCaptainByNormalizedPhone(current, previous.consumerPhone),
-        producer: findCaptainByNormalizedPhone(current, previous.producerPhone),
-      }));
-      if (
-        previousSettlementAccounts.some(({ confirmation: previous, consumer: previousConsumer, producer: previousProducer }) =>
-          !previousConsumer ||
-          !previousProducer ||
-          settlementsForConfirmation(current, previous).some((settlement) => !canReverseCommission(
-            current,
-            settlement.referenceId,
-            previousConsumer,
-            previousProducer,
-            settlement.category,
-            settlement.price,
-          ))
-        )
-      ) {
-        return "reversal-unavailable" as const;
-      }
-      for (const { confirmation: previous, consumer: previousConsumer, producer: previousProducer } of previousSettlementAccounts) {
-        if (!previousConsumer || !previousProducer) return "reversal-unavailable" as const;
-        for (const settlement of settlementsForConfirmation(current, previous)) {
-          if (!reverseCommission(
-            current,
-            settlement.referenceId,
-            previousConsumer,
-            previousProducer,
-            settlement.category,
-            settlement.price,
-          )) return "reversal-unavailable" as const;
-        }
-        previous.status = "reversed";
-      }
-      if (previousSettlements.length && inventoryRequest) {
-        inventoryRequest.settlementStatus = "reversed";
-      }
-      const items = requestItems(confirmation);
-      const allocations = commissionAllocations(current, confirmation);
-      const categories = [...new Set(items.map((item) => item.category))];
-      const commission = commissionForRequest(current, confirmation);
-      confirmation.commission = commission;
-      if (!consumer || !producer) {
-        confirmation.status = "rejected";
-        return {
-          rejected: true as const,
-          consumerPhone: confirmation.consumerPhone,
-          balance: null,
-          commission,
-        };
-      }
-      const settlementIds: Partial<Record<CommissionCategory, string>> = {};
-      const settlements: InventorySettlement[] = [];
-      for (const [index, item] of items.entries()) {
-        const settlementId = createId();
-        recordCommission(current, consumer, producer, item.category, item.price, "automatic", settlementId, allocations[index]);
-        settlementIds[item.category] = settlementId;
-        settlements.push({ ...item, referenceId: settlementId, commission: allocations[index] });
-      }
-      confirmation.items = items;
-      confirmation.categories = categories;
-      confirmation.settlements = settlements;
-      confirmation.settlementIds = settlementIds;
-      confirmation.settlementId = settlements[0]?.referenceId;
-      confirmation.status = "settled";
-      confirmation.approvalReactionBy = senderPhone;
-      if (inventoryRequest) {
-        inventoryRequest.settlementId = confirmation.settlementId;
-        inventoryRequest.settlementStatus = "settled";
-      }
-      return "settled" as const;
+      const settled = settleConfirmation(current, confirmation, senderPhone, chargeOptions);
+      return settled.kind === "reversal-unavailable" ? "reversal-unavailable" as const : settled;
     });
-    logger.info({ result, targetId }, "Processed inventory confirmation reaction");
+    logger.info({ result: typeof result === "object" ? result.kind : result, targetId }, "Processed inventory confirmation reaction");
+    if (recovery) return;
     if (result === "reversed" && isReversal) {
       await announceCommissionReversed(chatId, targetId);
     } else if (result === "reversal-unavailable") {
@@ -621,10 +786,8 @@ async function handleGreenApiWebhook(payload: unknown): Promise<void> {
           logger.warn({ err, targetId }, "Could not announce the failed inventory commission reversal");
         });
       }
-    }
-    if (typeof result === "object" && "rejected" in result && result.rejected) {
-      const confirmation = state.inventoryConfirmations.find((entry) => entry.messageId === targetId);
-      await announceUncountedCommission(chatId, result.consumerPhone, result.balance, result.commission, confirmation?.messageId);
+    } else if (typeof result === "object" && result.kind === "rejected") {
+      await announceUncountedCommission(chatId, result.consumerPhone, result.reason, result.balance, result.commission, targetId);
     }
     return;
   }
@@ -632,46 +795,61 @@ async function handleGreenApiWebhook(payload: unknown): Promise<void> {
 
   const text = getMessageText(messageData);
   const quotedId = getQuotedMessageId(messageData);
-  const key = quotedId ? cacheKey(chatId, quotedId) : "";
   const quotedText = getQuotedMessageText(messageData);
 
-  // Keep only short-lived message details for request matching; no inventory entries,
-  // confirmations, commission ledger entries, or balance changes are created.
   if (quotedId) {
     const request = await getQuotedInventoryRequest(state, chatId, messageId, messageData);
     logger.info({ hasQuotedId: Boolean(quotedId), hasQuotedText: Boolean(quotedText), requestFound: Boolean(request) }, "Checked GREEN-API quoted request");
-    if (request) {
-      if (normalizeMessageText(text) === "تم") {
-        if (normalizePhone(request.producerPhone) === senderPhone) {
-          logger.info("Ignoring inventory confirmation where producer replied to their own request");
-          return;
-        }
-        await updateStateAtomically((current) => {
-          if (current.inventoryConfirmations.some((entry) => entry.messageId === messageId)) return;
-          const durableRequest = current.inventoryRequests.find((entry) => entry.messageId === quotedId && entry.chatId === chatId);
-          if (!durableRequest) return;
-          const categories = requestCategories(durableRequest);
-          const items = requestItems(durableRequest);
-          const confirmationCommission = commissionForRequest(current, durableRequest);
-          current.inventoryConfirmations.unshift({
-            messageId, requestMessageId: quotedId, consumerPhone: senderPhone,
-            producerPhone: durableRequest.producerPhone, category: durableRequest.category, categories,
-            items, commissionOverride: durableRequest.commissionOverride,
-            price: durableRequest.price, commission: confirmationCommission,
-            status: "pending", deleteCompleted: false, notificationCompleted: false,
-            rejectionMessage: "", createdAt: new Date().toISOString(),
-          });
-        });
-      }
+    if (!request) {
+      logger.info("Keeping quoted reply because it is not a reply to an inventory request");
       return;
     }
-    logger.info("Keeping quoted reply because it is not a valid inventory confirmation");
+    if (normalizePhone(request.producerPhone) === senderPhone) {
+      logger.info("Ignoring a reply by the request owner on their own request");
+      return;
+    }
+    const isConfirmation = normalizeMessageText(text) === "تم";
+    // Rule 2: only an ACTIVE captain holding commission + 1 JD may take a request.
+    const commission = commissionForRequest(state, request);
+    const rejection = !isActiveCaptain(actor)
+      ? "inactive" as const
+      : !recovery && !hasBalanceForCommission(actor.balance, commission)
+        ? "insufficient-balance" as const
+        : null;
+    if (rejection && recovery) return;
+    if (isConfirmation) {
+      await updateStateAtomically((current) => {
+        if (current.inventoryConfirmations.some((entry) => entry.messageId === messageId)) return;
+        const durableRequest = current.inventoryRequests.find((entry) => entry.messageId === quotedId && entry.chatId === chatId);
+        if (!durableRequest) return;
+        current.inventoryConfirmations.unshift({
+          messageId, requestMessageId: quotedId, consumerPhone: senderPhone,
+          producerPhone: durableRequest.producerPhone, category: durableRequest.category,
+          categories: requestCategories(durableRequest),
+          items: requestItems(durableRequest), commissionOverride: durableRequest.commissionOverride,
+          price: durableRequest.price, commission: commissionForRequest(current, durableRequest),
+          status: rejection ? "rejected" : "pending",
+          ...(rejection ? { rejectionReason: rejection } : {}),
+          balanceAtReply: actor.balance,
+          deleteCompleted: false, notificationCompleted: false,
+          rejectionMessage: "", createdAt: new Date().toISOString(),
+        });
+      });
+    }
+    if (rejection) {
+      await deleteRejectedReply(chatId, messageId, senderPhone, rejection);
+    }
+    return;
+  }
+
+  if (actor.removedFromGroup) {
+    logger.info({ senderPhone }, "Ignoring inventory activity from a captain suspended by administration");
     return;
   }
 
   const request = parseInventoryRequest(text, senderPhone);
   if (!request) {
-    if (looksLikeInventoryRequest(text)) {
+    if (!recovery && !excluded && looksLikeInventoryRequest(text)) {
       logger.info({ senderPhone }, "Deleting incomplete inventory request");
       const deletion = await deleteWithRetry(chatId, messageId, 3);
       await announceDeletionReason(
@@ -684,7 +862,7 @@ async function handleGreenApiWebhook(payload: unknown): Promise<void> {
     return;
   }
   const commission = commissionForRequest(state, request);
-  logger.info({ balance: actor.balance, commission }, "Accepting inventory request when producer meets the minimum balance");
+  logger.info({ balance: actor.balance, commission }, "Recording inventory request");
   await updateStateAtomically((current) => {
     if (current.inventoryRequests.some((entry) => entry.messageId === messageId && entry.chatId === chatId)) return;
     current.inventoryRequests.unshift({
